@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Γιατί; Ανάλυση σκακιού</title>
+<meta name="description" content="Ανάλυση σκακιού που εξηγεί με λίγα λόγια και βέλη γιατί μια κίνηση είναι καλή ή κακή.">
+<meta name="theme-color" content="#2b4538">
+<link rel="icon" href="img/wn.webp" type="image/webp">
+<link rel="preload" href="img/board.webp" as="image">
+<link rel="stylesheet" href="vendor/chessground/chessground.base.css">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <section class="table" aria-label="Σκακιέρα">
+    <div class="who" id="top"></div>
+    <div class="bar" id="bar" role="img"><i class="share"></i><i class="lost"></i><b></b></div>
+    <div class="board" id="board"></div>
+    <div class="who" id="bottom"></div>
+    <div class="keys" id="keys">
+      <button data-do="first" title="Αρχή (↑)" aria-label="Αρχή"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-9 7 9 7z"/></svg></button>
+      <button data-do="back" title="Πίσω (←)" aria-label="Πίσω"><svg viewBox="0 0 24 24"><path d="M17 5l-10 7 10 7z"/></svg></button>
+      <button data-do="next" title="Μπροστά (→)" aria-label="Μπροστά"><svg viewBox="0 0 24 24"><path d="M7 5l10 7-10 7z"/></svg></button>
+      <button data-do="last" title="Τέλος (↓)" aria-label="Τέλος"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></svg></button>
+      <button data-do="flip" title="Γύρισε τη σκακιέρα (f)" aria-label="Γύρισε τη σκακιέρα"><svg viewBox="0 0 24 24"><path class="thin" d="M8 20V5M4.5 8.5L8 5l3.500 3.500M16 4v15M12.500 15.500L16 19l3.500-3.500"/></svg></button>
+      <button data-do="slip" class="word" title="Επόμενο λάθος (n)">Επόμενο λάθος</button>
+    </div>
+  </section>
+
+  <section class="sheet" aria-label="Φύλλο παρτίδας">
+    <header>
+      <h1>Γιατί;</h1>
+      <nav id="tabs">
+        <button data-tab="game" aria-pressed="true">Ανάλυση</button>
+        <button data-tab="book" aria-pressed="false">Ανοίγματα</button>
+        <button data-tab="load" aria-pressed="false">Παρτίδες</button>
+      </nav>
+    </header>
+
+    <div class="page" id="page-game">
+      <p class="opening" id="opening"></p>
+      <div id="why" aria-live="polite"></div>
+      <div id="lines"><div class="top"></div><div></div></div>
+      <div id="graph" hidden></div>
+      <div id="moves"></div>
+    </div>
+
+    <div class="page" id="page-book" hidden>
+      <div id="here"></div>
+      <label class="find">Ψάξε άνοιγμα <input id="find" type="search" placeholder="Σικελική, Najdorf, B12…" autocomplete="off"></label>
+      <div id="found"></div>
+    </div>
+
+    <div class="page" id="page-load" hidden>
+      <div id="back"></div>
+      <form id="user">
+        <label for="name">Όνομα χρήστη</label>
+        <div class="row"><input id="name" name="user" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="40">
+          <select name="site" aria-label="Ιστότοπος"><option value="chesscom">chess.com</option><option value="lichess">Lichess</option></select>
+          <button>Φέρε παρτίδες</button></div>
+      </form>
+      <div id="games" aria-live="polite"></div>
+      <form id="paste">
+        <label for="text">Ή βάλε PGN ή θέση (FEN)</label>
+        <textarea id="text" name="text" rows="4" spellcheck="false" placeholder="1. e4 e5 2. Nf3 …"></textarea>
+        <div class="row"><button>Άνοιξε</button><label class="file">Αρχείο .pgn <input type="file" id="file" accept=".pgn,.txt,text/plain"></label><button type="button" data-do="empty">Άδεια σκακιέρα</button></div>
+      </form>
+      <p class="fine">Μηχανή: <a href="https://github.com/official-stockfish/Stockfish">Stockfish 19</a>, τρέχει στη συσκευή σου. Στατιστικά και ονόματα ανοιγμάτων: <a href="https://lichess.org">Lichess</a>. <a href="https://github.com/gmantzoros/chess-why">Κώδικας</a> (GPL-3).</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>
