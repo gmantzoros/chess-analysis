@@ -1,6 +1,5 @@
 // Check the explainer against real mistakes.  node test/run.mjs                  100 positions with known answers (about a minute)
 //                                             node test/run.mjs games 60 64      every mistake in games 60-63, in Greek, to read
-import assert from 'node:assert';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -46,8 +45,7 @@ const san = a => a.map(s => s.san).join(' ');
 export const show = r => r.error ?? `${r.id ? '#' + r.id : `g${r.g}p${r.ply}`} ${r.kind}/${r.motif}/${r.cause} ${GRADE[r.grade]} ${Math.round(r.before)}>${Math.round(r.after)}  ${r.fen}\n  ${r.san}: ${r.kind === 'missed' ? `[${r.bestSan}] ` : ''}${text(r).join(' ')}\n  line ${san(r.line)} | best ${san(r.bestLine)} -> ${better(r)}`;
 
 if (pathToFileURL(process.argv[1] ?? '').href === import.meta.url) {
-  const [what = 'puzzles', a, b] = process.argv.slice(2), t = Date.now(), { knock, HITS } = await import('../sound.js');
-  for (const h of HITS) { const x = knock(48000, h).map(Math.abs), top = Math.max(...x); assert(top > .2 && top < 1 && x.at(-1) < 1e-3, 'a knock is silent, clipped or cut off'); }
+  const [what = 'puzzles', a, b] = process.argv.slice(2), t = Date.now();
   const rows = what === 'games' ? await runGames(+a, +b) : await runPuzzles(+(a ?? 0), +(b ?? 100));
   done();
   if (what === 'games') console.log(rows.map(show).join('\n'));

@@ -1,4 +1,4 @@
-// The board: chessground moves the pieces; an SVG on top shows the explanation; the coordinates stand on the wooden frame.
+// The board: chessground moves the pieces; an SVG on top shows the explanation; the coordinates stand on the frame.
 import { Chessground } from './vendor/chessground/chessground.min.js';
 
 export function makeBoard(el, onMove) {

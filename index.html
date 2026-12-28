@@ -1,16 +1,18 @@
 <!DOCTYPE html>
 <html lang="el">
 <head>
+<!-- when something changes, raise every ?v= (sed -i "s/?v=[0-9]*/?v=4/g" index.html): browsers keep files for ten minutes and would mix old with new -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chess Analysis</title>
 <meta name="description" content="Ανάλυση σκακιού που εξηγεί με λίγα λόγια και βέλη γιατί μια κίνηση είναι καλή ή κακή.">
 <meta name="theme-color" content="#2b4538">
-<link rel="icon" href="img/wn.webp" type="image/webp">
-<link rel="preload" href="img/board.webp" as="image">
+<link rel="icon" href="img/wood/wn.webp" type="image/webp">
+<script>try { Object.assign(document.documentElement.dataset, JSON.parse(localStorage["chess-analysis.theme"])); } catch {}</script>
 <link rel="stylesheet" href="vendor/chessground/chessground.base.css">
-<link rel="stylesheet" href="style.css">
-<script type="module" src="app.js"></script>
+<link rel="stylesheet" href="style.css?v=3">
+<script type="importmap">{ "imports": { "./board.js": "./board.js?v=3", "./engine.js": "./engine.js?v=3", "./explain.js": "./explain.js?v=3", "./openings.js": "./openings.js?v=3", "./sound.js": "./sound.js?v=3", "./sources.js": "./sources.js?v=3", "./words.js": "./words.js?v=3" } }</script>
+<script type="module" src="app.js?v=3"></script>
 </head>
 <body>
 <main>
@@ -25,7 +27,7 @@
       <button data-do="next" title="Μπροστά (→)" aria-label="Μπροστά"><svg viewBox="0 0 24 24"><path d="M7 5l10 7-10 7z"/></svg></button>
       <button data-do="last" title="Τέλος (↓)" aria-label="Τέλος"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></svg></button>
       <button data-do="flip" title="Γύρισε τη σκακιέρα (f)" aria-label="Γύρισε τη σκακιέρα"><svg viewBox="0 0 24 24"><path class="thin" d="M8 20V5M4.5 8.5L8 5l3.500 3.500M16 4v15M12.500 15.500L16 19l3.500-3.500"/></svg></button>
-      <button data-do="sound" title="Ήχος" aria-label="Ήχος" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="thin on" d="M15.500 9.200a4 4 0 010 5.600M18 6.500a7.800 7.800 0 010 11"/><path class="thin off" d="M16 9.500l5 5m0-5l-5 5"/></svg></button>
+      <button data-do="look" title="Εμφάνιση και ήχος" aria-label="Εμφάνιση και ήχος" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="thin" d="M18.5 10.3L21.3 10.5L21.3 13.5L18.5 13.7L17.8 15.3L19.6 17.5L17.5 19.6L15.4 17.8L13.7 18.5L13.5 21.3L10.5 21.3L10.3 18.5L8.7 17.8L6.5 19.6L4.4 17.5L6.2 15.3L5.5 13.7L2.7 13.5L2.7 10.5L5.5 10.3L6.2 8.6L4.4 6.5L6.5 4.4L8.6 6.2L10.3 5.5L10.5 2.7L13.5 2.7L13.7 5.5L15.4 6.2L17.5 4.4L19.6 6.5L17.8 8.6ZM15 12a3 3 0 11-6 0a3 3 0 016 0z"/></svg></button>
       <button data-do="slip" class="word" title="Επόμενο λάθος (n)">Επόμενο λάθος</button>
     </div>
   </section>
@@ -53,6 +55,8 @@
       <label class="find">Ψάξε άνοιγμα <input id="find" type="search" placeholder="Σικελική, Najdorf, B12…" autocomplete="off"></label>
       <div id="found"></div>
     </div>
+
+    <div class="page" id="page-look" hidden></div>
 
     <div class="page" id="page-load" hidden>
       <div id="back"></div>

@@ -1,4 +1,4 @@
-"""Makes the wooden board, the wooden pieces and the cloth in img/.  python tools/wood.py   (needs numpy and pillow)
+"""Makes the boards, the pieces and the backgrounds in img/.  python tools/art.py   (needs numpy and pillow)
 The piece shapes are the standard 2D set by Colin M.L. Burnett (cburnett.css, from chessground)."""
 import base64, math, re, sys
 import xml.etree.ElementTree as ET
@@ -38,16 +38,38 @@ FRAME = dict(light=(98, 60, 37), dark=(48, 27, 16), rings=5.5, figure=.6, fibre=
 BOX = dict(light=(252, 238, 206), dark=(228, 197, 146), rings=6.5, figure=.5, fibre=.35, px=300)        # white pieces
 ROSE = dict(light=(98, 58, 37), dark=(38, 20, 13), rings=7.0, figure=.75, fibre=.5, pores=.4, px=300)   # black pieces
 
+# ---------- marble ----------
+def marble(h, w, seed, base, cloud, vein, veins=1.0, px=140):
+    """a slab with long veins and finer cracks between them"""
+    rng = np.random.default_rng(seed)
+    u, v = w / px, h / px
+    def rough(c, octaves=5): return sum(noise(h, w, c * 2**i * v + 1, c * 2**i * u + 1, rng) * .55**i for i in range(octaves))
+    y, x = np.mgrid[0:h, 0:w].astype('float32') / px
+    a = rng.uniform(.5, 1.1) * rng.choice((-1, 1))                                  # the way the veins run in this piece
+    run = (x * math.cos(a) + y * math.sin(a)) * .8 + .75 * rough(.7) + rng.uniform(0, 9)
+    long = np.exp(-np.abs((run % 1) - .5) / (.012 + .05 * np.clip(rough(1.1, 3) + .35, 0, 1))) * np.clip(.55 + rough(.9, 2), 0, 1)
+    fine = np.exp(-np.abs(rough(1.3)) / .018) * np.clip(rough(1.2, 2) + .15, 0, 1)
+    halo = np.exp(-np.abs((run % 1) - .5) / .16)                                    # the stone is a little darker around a vein
+    t = np.clip(.45 + .55 * rough(1.0, 4) + .35 * halo, 0, 1)[..., None]
+    m = np.clip(veins * (.85 * long + .6 * fine), 0, 1)[..., None]
+    b, c, l = (np.array(k, 'float32') for k in (base, cloud, vein))
+    return (b + (c - b) * t) * (1 - m) + l * m + .8 * rng.normal(0, 1, (h, w, 1)).astype('float32')
+
+WHITE = dict(base=(224, 219, 208), cloud=(203, 199, 190), vein=(146, 145, 142), veins=.6)
+GREY = dict(base=(124, 131, 130), cloud=(99, 107, 107), vein=(196, 200, 196), veins=.6)
+SNOW = dict(base=(253, 252, 247), cloud=(236, 235, 229), vein=(178, 180, 180), veins=.5)                # white pieces
+VERDE = dict(base=(38, 72, 60), cloud=(23, 48, 40), vein=(150, 182, 164), veins=.65)
+
 def img(a): return Image.fromarray(np.clip(a, 0, 255).astype('uint8'))
 
-def board(cell=134, edge=64):
+def board(name, light, dark, rim, inlay, cell=134, edge=64):
+    """squares and a frame, both cut from the same kind of material; light, dark: seed -> one square; rim: (h, w, seed) -> one side of the frame"""
     n = 8 * cell
     size = n + 2 * edge
     rng = np.random.default_rng(7)
     out = np.zeros((size, size, 3), 'float32')
     # frame: four mitred planks
-    side = wood(size, edge, 91, **FRAME)
-    planks = [side, wood(size, edge, 92, **FRAME)[:, ::-1], wood(size, edge, 93, **FRAME).transpose(1, 0, 2), wood(size, edge, 94, **FRAME).transpose(1, 0, 2)[::-1]]
+    planks = [rim(size, edge, 91), rim(size, edge, 92)[:, ::-1], rim(size, edge, 93).transpose(1, 0, 2), rim(size, edge, 94).transpose(1, 0, 2)[::-1]]
     yy, xx = np.mgrid[0:size, 0:size]
     left, right = xx < np.minimum(yy, size - 1 - yy), (size - 1 - xx) < np.minimum(yy, size - 1 - yy)
     canvas = [np.zeros_like(out) for _ in range(4)]
@@ -62,27 +84,47 @@ def board(cell=134, edge=64):
     # squares: each one its own piece of veneer
     for r in range(8):
         for f in range(8):
-            w = MAPLE if (r + f) % 2 == 0 else WALNUT
-            s = wood(cell, cell, 100 + r * 8 + f, **w) * rng.uniform(.955, 1.03)
+            s = (light if (r + f) % 2 == 0 else dark)(100 + r * 8 + f) * rng.uniform(.955, 1.03)
             s *= 1 - .22 * np.exp(-np.minimum.outer(np.minimum(np.arange(cell), np.arange(cell)[::-1]), np.full(cell, 1e3)) / .8)[..., None]
             s *= 1 - .22 * np.exp(-np.minimum.outer(np.full(cell, 1e3), np.minimum(np.arange(cell), np.arange(cell)[::-1])) / .8)[..., None]
             out[edge + r * cell:edge + (r + 1) * cell, edge + f * cell:edge + (f + 1) * cell] = s
     im = img(out)
     dr = ImageDraw.Draw(im)
-    for i, c in ((0, (40, 22, 13)), (1, (40, 22, 13)), (2, (214, 178, 124)), (3, (222, 188, 134)), (4, (206, 168, 114)), (5, (40, 22, 13))):   # inlaid line around the squares
+    for i, c in enumerate((inlay[0], inlay[0], inlay[1], inlay[1], inlay[1], inlay[0])):   # inlaid line around the squares
         k = edge - 1 - i
         dr.rectangle((k, k, size - 1 - k, size - 1 - k), outline=c)
-    im.save(OUT / 'board.webp', quality=82, method=6)
-    return im
+    im.save(OUT / f'board-{name}.webp', quality=82, method=6)
 
-def cloth(n=256):
+def mat(cell=134, edge=64):
+    """the roll-up board of every tournament: printed vinyl with a cream border"""
+    n, rng = 8 * cell + 2 * edge, np.random.default_rng(5)
+    cream, green = np.array((237, 230, 208), 'float32'), np.array((104, 146, 98), 'float32')
+    i = (np.arange(n) - edge) // cell
+    on = (i[:, None] >= 0) & (i[:, None] < 8) & (i >= 0) & (i < 8)
+    out = np.where((on & ((i[:, None] + i) % 2 == 1))[..., None], green, cream)
+    k = np.arange(n) * 2 * np.pi / 3.2
+    out *= (1 + .012 * np.sin(k)[:, None] * np.sin(k) + .010 * rng.normal(0, 1, (n, n)) + .012 * noise(n, n, 5, 5, rng))[..., None]   # woven backing shows through, ink is never quite even
+    im = img(out)
+    ImageDraw.Draw(im).rectangle((edge - 4, edge - 4, n - edge + 3, n - edge + 3), outline=(104, 146, 98), width=4)
+    im.save(OUT / 'board-mat.webp', quality=82, method=6)
+
+def cloth(name, base, n=256):
     rng = np.random.default_rng(3)
     fine = rng.normal(0, 1, (n, n))
     q = np.fft.fftfreq(n) * 2 * np.pi
     soft = np.fft.ifft2(np.fft.fft2(rng.normal(0, 1, (n, n))) * np.exp(-1.28 * (q[:, None] ** 2 + q ** 2))).real      # blurred, and it still tiles
     t = .55 * fine + 5 * soft
-    a = np.array((41, 66, 54), 'float32') + t[..., None] * np.array((1.5, 2.0, 1.7), 'float32')
-    img(a).save(OUT / 'cloth.webp', quality=70, method=6)
+    a = np.array(base, 'float32') + t[..., None] * np.array((1.5, 2.0, 1.7), 'float32')
+    img(a).save(OUT / f'back-{name}.webp', quality=70, method=6)
+
+def linen(n=256, thread=2):
+    rng, m = np.random.default_rng(11), n // thread
+    smooth = lambda g: (g + np.roll(g, 1, 0) + np.roll(g, -1, 0)) / 3                                    # a thread keeps its shade for a while, and it still tiles
+    warp = rng.normal(0, 1, (1, m)) * .8 + smooth(smooth(rng.normal(0, 1, (m, m))))
+    weft = (rng.normal(0, 1, (1, m)) * .8 + smooth(smooth(rng.normal(0, 1, (m, m))))).T
+    over = (np.add.outer(np.arange(m), np.arange(m)) % 2)
+    t = np.where(over, warp * 5 + 2.5, weft * 5 - 2.5).repeat(thread, 0).repeat(thread, 1)
+    img(np.array((205, 197, 180), 'float32') + t[..., None] * np.array((1, 1, 1.05), 'float32')).save(OUT / 'back-linen.webp', quality=78, method=6)
 
 # ---------- pieces ----------
 NUM = re.compile(r'[a-zA-Z]|-?(?:\d+\.\d+|\.\d+|\d+)')
@@ -155,7 +197,15 @@ def shapes(svg):
     visit(ET.fromstring(svg), {})
     return out
 
-def piece(svg, white, seed, size=192, ss=4):
+flat = lambda c: lambda n, seed: np.full((n, n, 3), c, 'float32')
+SETS = {  # material, outline, detail lines on dark pieces, how strongly the edge is rounded; each for white, then black
+    'wood': dict(stuff=(lambda n, s: wood(n, n, s, **{**BOX, 'px': n / 1.6}), lambda n, s: wood(n, n, s, **{**ROSE, 'px': n / 1.6})), line=((66, 38, 20), (20, 11, 7)), mark=(222, 184, 130), edge=(.42, .75), shine=(10, 34)),
+    'ink': dict(stuff=(flat((252, 250, 244)), flat((44, 42, 41))), line=((26, 24, 23), (14, 13, 13)), mark=(236, 232, 222), edge=(0, 0), shine=(0, 0)),
+    'marble': dict(stuff=(lambda n, s: marble(n, n, s, **SNOW, px=n / 2.2), lambda n, s: marble(n, n, s, **VERDE, px=n / 2.2)), line=((34, 38, 38), (8, 20, 16)), mark=(206, 224, 212), edge=(.42, .75), shine=(12, 40)),
+}
+
+def piece(svg, white, seed, look, size=192, ss=4):
+    side = 0 if white else 1
     n = size * ss; k = n / 45
     new = lambda: Image.new('L', (n, n), 0)
     cross = 0
@@ -181,18 +231,18 @@ def piece(svg, white, seed, size=192, ss=4):
                 for x, y in p: d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=255)
     arr = lambda im: np.asarray(im, 'float32') / 255
     solid = arr(Image.fromarray(np.maximum(np.asarray(body), np.asarray(edge))))
-    tex = wood(n, n, seed, **{**(BOX if white else ROSE), 'px': n / 1.6})
+    tex = look['stuff'][side](n, seed)
     # a slightly rounded edge: light from the top left
     soft = np.asarray(Image.fromarray((solid * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(k * .95)), 'float32') / 255
     gy, gx = np.gradient(soft)
     shade = (gx * .75 + gy * .9) * k
-    col = tex * (1 + (.42 if white else .75) * np.clip(shade, -.6, .6))[..., None]
-    col += np.clip(shade, 0, 1)[..., None] * (10 if white else 34)
-    line = np.array((66, 38, 20) if white else (20, 11, 7), 'float32')
+    col = tex * (1 + look['edge'][side] * np.clip(shade, -.6, .6))[..., None]
+    col += np.clip(shade, 0, 1)[..., None] * look['shine'][side]
+    line = np.array(look['line'][side], 'float32')
     e = (arr(edge) * (1 - cross * (np.arange(n) < 11.2 * k)[:, None]))[..., None] * (.93 if white else .85)
     col = col * (1 - e) + line * e
     m = arr(mark)[..., None] * (0 if white else .88)
-    col = col * (1 - m) + np.array((222, 184, 130), 'float32') * m
+    col = col * (1 - m) + np.array(look['mark'], 'float32') * m
     # soft shadow on the board
     sh = Image.fromarray((solid * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(k * .8))
     sh = np.roll(np.asarray(sh, 'float32') / 255, (round(k * .9), round(k * .45)), (0, 1)) * .42
@@ -203,13 +253,19 @@ def piece(svg, white, seed, size=192, ss=4):
     al = small[..., 3:] / 255
     return img(np.dstack([np.where(al > 0, small[..., :3] / np.maximum(al, 1e-4), 0), small[..., 3:]]))
 
-def main():
-    OUT.mkdir(exist_ok=True)
+def pieces(name):
+    (OUT / name).mkdir(parents=True, exist_ok=True)
     css = (HERE / 'cburnett.css').read_text(encoding='utf-8')
     for i, (role, colour, data) in enumerate(re.findall(r'piece\.(\w+)\.(\w+)\s*\{\s*background-image:\s*url\([\'"]?data:image/svg\+xml;base64,([^\'")]+)', css)):
-        name = colour[0] + {'knight': 'n'}.get(role, role[0])
-        piece(base64.b64decode(data).decode(), colour == 'white', 40 + i).save(OUT / f'{name}.webp', quality=88, method=6)
-    board(); cloth()
-    print(sum(f.stat().st_size for f in OUT.iterdir()) // 1024, 'KB', {f.name: f.stat().st_size // 1024 for f in OUT.iterdir()})
+        piece(base64.b64decode(data).decode(), colour == 'white', 40 + i, SETS[name]).save(OUT / name / f"{colour[0]}{'n' if role == 'knight' else role[0]}.webp", quality=88, method=6)
 
-if __name__ == '__main__': main()
+one = lambda stuff, kind: lambda seed, c=134: stuff(c, c, seed, **kind)
+JOBS = {
+    'wood': lambda: pieces('wood'), 'ink': lambda: pieces('ink'), 'marble': lambda: pieces('marble'),
+    'board-wood': lambda: board('wood', one(wood, MAPLE), one(wood, WALNUT), lambda h, w, s: wood(h, w, s, **FRAME), ((40, 22, 13), (214, 178, 124))),
+    'board-marble': lambda: board('marble', one(marble, WHITE), one(marble, GREY), lambda h, w, s: marble(h, w, s, **VERDE), ((14, 28, 23), (196, 200, 190))),
+    'board-mat': mat, 'back-green': lambda: cloth('green', (41, 66, 54)), 'back-blue': lambda: cloth('blue', (43, 53, 68)), 'back-linen': linen,
+}
+
+if __name__ == '__main__':   # all of them, or only the ones named:  python tools/art.py marble board-mat
+    for job in sys.argv[1:] or JOBS: JOBS[job]()

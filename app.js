@@ -5,7 +5,7 @@ import { makeEngine } from './engine.js';
 import { makeBoard } from './board.js';
 import * as book from './openings.js';
 import { chesscom, lichess, readPgn, splitPgn, readFen } from './sources.js';
-import { tap, wake } from './sound.js';
+import { ready, tap, wake } from './sound.js';
 
 // ---------- helpers ----------
 const $ = id => document.getElementById(id);
@@ -16,7 +16,7 @@ const h = (tag, props, ...kids) => { // text is always added as text, so names o
   return e;
 };
 const PIECE = /([KQRBN])/;
-const img = (c, p) => h('img', { src: `img/${c}${p.toLowerCase()}.webp`, alt: p, draggable: false });
+const img = (c, p, set = theme.pieces) => h('img', { src: `img/${set}/${c}${p.toLowerCase()}.webp`, alt: p, draggable: false });
 const san = (c, s) => h('span', { className: 'san' }, s.split(PIECE).map(x => (PIECE.test(x) ? img(c, x) : x)));
 const rich = s => s.split(/(\*[^*]+\*|`[^`]+`)/).filter(Boolean).map(x => (x[0] === '*' ? h('b', null, rich(x.slice(1, -1))) : x[0] === '`' ? san(x[1], x.slice(2, -1)) : x));
 const draws = { play: '<path d="M3 1l11 7-11 7z"/>', bad: '<path fill="#c4261b" d="M1 8.500h15V4l12 7-12 7v-4.500H1z"/>', good: '<path fill="#1f7d48" d="M1 8.500h15V4l12 7-12 7v-4.500H1z"/>', since: '<path fill="none" stroke="#59616c" stroke-width="2.500" stroke-dasharray="5 4" d="M1 11h28"/><path fill="none" stroke="#c4261b" stroke-width="2.500" d="M11 7l8 8m0-8l-8 8"/>', idea: '<path fill="none" stroke="#35654a" stroke-width="1.800" d="M15 5C11 2 6 2 2 3.500v14C6 16 11 16 15 19c4-3 9-3 13-1.500v-14C24 2 19 2 15 5zm0 0v14"/>' };
@@ -49,7 +49,7 @@ const wayBack = () => before && before.game !== game && h('p', null, link('Πί�
 function settle() { board.flip(game.me === 'b'); go(node); scan(); }
 function go(n) { halt(); if (n.move && n.fen !== shown() && !trail(node).includes(n)) hear(n.move); node = n; line = null; place(); } // no sound on the way back
 function preview(l, i) { if (i > (line?.id === l.id ? line.i : -1)) hear(l.steps[i]); line = { ...l, i }; place(); }
-const hear = m => loud && tap(!!m.captured);
+const hear = m => theme.sound !== 'off' && tap(theme.sound, !!m.captured);
 function place() { // something else is on the board
   const fen = shown(), c = new Chess(fen), m = line ? line.steps[line.i] : node.move, dests = new Map();
   for (const x of c.moves({ verbose: true })) dests.set(x.from, [...(dests.get(x.from) ?? []), x.to]);
@@ -410,16 +410,44 @@ function read(text) {
 $('paste').onsubmit = e => { e.preventDefault(); read($('text').value); };
 $('file').onchange = async e => { const f = e.target.files[0]; if (f) read(await f.text()); e.target.value = ''; };
 
+// ---------- how it looks and sounds ----------
+const THEMES = { // the first of each is what a new visitor gets
+  pieces: ['Κομμάτια', { wood: 'Ξύλινα', ink: 'Κλασικά', marble: 'Μαρμάρινα' }],
+  board: ['Σκακιέρα', { wood: 'Ξύλινη', mat: 'Τουρνουά', marble: 'Μαρμάρινη' }],
+  back: ['Φόντο', { green: 'Πράσινη τσόχα', blue: 'Μπλε τσόχα', linen: 'Λινό' }],
+  sound: ['Ήχος', { deep: 'Βαθύς χτύπος', sharp: 'Κοφτός χτύπος', off: 'Χωρίς ήχο' }],
+};
+const wish = store('theme'), theme = Object.fromEntries(Object.entries(THEMES).map(([k, [, kinds]]) => [k, kinds[wish?.[k]] ? wish[k] : Object.keys(kinds)[0]]));
+function dress() {
+  const page = document.documentElement;
+  Object.assign(page.dataset, theme); // style.css does the rest for the board and the background
+  for (const c of 'wb') for (const p of 'pnbrqk') page.style.setProperty(`--${c}${p}`, `url(img/${theme.pieces}/${c}${p}.webp)`);
+  document.querySelectorAll('img:not(.swatch img)').forEach(i => { i.src = i.getAttribute('src').replace(/\w+(?=\/\w+\.webp)/, theme.pieces); });
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(page).getPropertyValue('--cloth').trim();
+  if (theme.sound !== 'off') ready(theme.sound);
+}
+function lookView() {
+  const wave = { deep: 'M15.500 9.200a4 4 0 010 5.600', sharp: 'M15.500 9.200a4 4 0 010 5.600M18 6.500a7.800 7.800 0 010 11', off: 'M16 9.500l5 5m0-5l-5 5' };
+  const show = { pieces: v => [img('b', 'n', v), img('w', 'n', v)], sound: v => { const t = h('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="thin" d="${wave[v]}"/></svg>`; return t.content.firstChild; } };
+  $('page-look').replaceChildren(h('h2', null, 'Εμφάνιση και ήχος'), ...Object.entries(THEMES).map(([k, [title, kinds]]) => h('fieldset', null, h('legend', null, title), Object.entries(kinds).map(([v, name]) => h('label', null,
+    h('input', { type: 'radio', name: k, value: v, checked: theme[k] === v }), h('span', { className: `swatch of-${k}`, style: k === 'board' || k === 'back' ? `background-image:url(img/${k}-${v}.webp)` : '' }, show[k]?.(v)), name)))));
+}
+$('page-look').onclick = ({ target: i }) => { // a click on the name or the picture arrives here as a click on its button
+  if (i.type !== 'radio') return;
+  theme[i.name] = i.value; store('theme', theme); dress();
+  if (i.name === 'sound' && i.value !== 'off') { tap(i.value, false); setTimeout(() => tap(i.value, true), 550); }
+  if (!i.matches(':focus-visible')) i.blur(); // after a mouse click the arrow keys belong to the game again
+};
+
 // ---------- buttons and keys ----------
-let tab = 'game', flipped = false, loud = store('sound') ?? true;
-const bell = () => { document.querySelector('[data-do=sound]').ariaPressed = String(loud); };
-bell();
-for (const e of ['mousedown', 'touchend', 'keydown']) addEventListener(e, () => loud && wake(), true); // a tap on the board plays its move before the finger lifts, so the tap before it has to wake the sound
+let tab = 'game', flipped = false;
+for (const e of ['mousedown', 'touchend', 'keydown']) addEventListener(e, () => theme.sound !== 'off' && wake(), true); // a tap on the board plays its move before the finger lifts, so the tap before it has to wake the sound
 function turn(t) { // to another part of the sheet
   tab = t;
-  document.querySelectorAll('[data-tab]').forEach(b => { b.ariaPressed = String(b.dataset.tab === t); });
-  for (const p of ['game', 'book', 'load']) $(`page-${p}`).hidden = p !== t;
+  document.querySelectorAll('[data-tab], [data-do=look]').forEach(b => { b.ariaPressed = String((b.dataset.tab ?? 'look') === t); });
+  for (const p of ['game', 'book', 'load', 'look']) $(`page-${p}`).hidden = p !== t;
   if (t === 'book' && !$('found').childElementCount) findView();
+  if (t === 'look' && !$('page-look').childElementCount) lookView();
   if (t === 'load') $('back').replaceChildren(wayBack() || '');
   draw();
 }
@@ -427,7 +455,7 @@ const DO = {
   first: () => go(game.root), back: () => step(-1), next: () => step(1), last: () => { let n = node; while (n.kids[0]) n = n.kids[0]; go(n); },
   flip: () => { flipped = !flipped; board.flip(flipped); draw(); }, slip: () => (line ? go(node) : nextSlip() && go(nextSlip())),
   empty: () => { open({}); turn('game'); },
-  sound: () => { store('sound', loud = !loud); bell(); if (loud) tap(false); },
+  look: () => turn(tab === 'look' ? 'game' : 'look'),
 };
 $('tabs').onclick = e => e.target.dataset.tab && turn(e.target.dataset.tab);
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b) DO[b.dataset.do](); });
@@ -444,6 +472,7 @@ const OPERA = `[White "Paul Morphy"]
 
 1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
 
+dress();
 const made = makeBoard($('board'), moved), board = { ...made, flip: to => { flipped = to; made.flip(to); } };
 const saved = store('game');
 saved?.evals?.forEach(([fen, q, lines, full]) => evals.set(keyOf(fen), { q, lines, full }));
