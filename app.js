@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id);
 const h = (tag, props, ...kids) => { // text is always added as text, so names out of a PGN cannot inject anything
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props ?? {})) k in e ? (e[k] = v) : e.setAttribute(k, v);
-  e.append(...kids.flat(9).filter(x => x != null && x !== false && x !== ''));
+  e.append(...kids.flat(Infinity).filter(x => x != null && x !== false && x !== ''));
   return e;
 };
 const PIECE = /([KQRBN])/;
@@ -325,8 +325,17 @@ let cells = [];
 function movesView() {
   if (changed('moves', tree)) {
     cells = [];
-    const cell = n => { n.el = h('button', { className: 'mv', onclick: () => go(n) }, san(n.move.color, n.move.san), h('sup')); cells.push(n); return n.el; };
-    const label = (n, force) => (n.move.color === 'w' || force ? `${no(n)} ` : ''), rest = (n, force) => { const [a, ...more] = n.kids; return a ? [label(a, force), cell(a), ' ', more.map(m => ['(', inline(m), ') ']), rest(a, more.length > 0)] : []; }, inline = n => [label(n, true), cell(n), ' ', rest(n, false)];
+    const cell = n => { n.el = h('button', { className: 'mv', onclick: () => { go(n); scrollTo(0, 0); } }, san(n.move.color, n.move.san), h('sup')); cells.push(n); return n.el; }; // on a phone the board is far above this list
+    const named = (n, force) => h('span', { className: 'named' }, (n.move.color === 'w' || force) && `${no(n)} `, cell(n)); // the number stays on the line of its move
+    const inline = n => { // a side line, with its own side lines in brackets
+      const out = [named(n, true)];
+      for (let split = false; n.kids.length; n = n.kids[0]) {
+        const others = n.kids.slice(1);
+        out.push(' ', named(n.kids[0], split), others.map(o => [' (', inline(o), ')']));
+        split = others.length > 0;
+      }
+      return out;
+    };
     const box = h('div', { className: 'table2' });
     let open = false; // a row that still waits for Black's move
     for (let n = game.root.kids[0]; n; n = n.kids[0]) {

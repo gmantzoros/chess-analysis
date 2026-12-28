@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="el">
 <head>
-<!-- when something changes, raise every ?v= (sed -i "s/?v=[0-9]*/?v=4/g" index.html): browsers keep files for ten minutes and would mix old with new -->
+<!-- when a file changes, raise every ?v= below: browsers keep files for ten minutes and would mix old with new -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chess Analysis</title>
@@ -10,9 +10,9 @@
 <link rel="icon" href="img/wood/wn.webp" type="image/webp">
 <script>try { Object.assign(document.documentElement.dataset, JSON.parse(localStorage["chess-analysis.theme"])); } catch {}</script>
 <link rel="stylesheet" href="vendor/chessground/chessground.base.css">
-<link rel="stylesheet" href="style.css?v=3">
-<script type="importmap">{ "imports": { "./board.js": "./board.js?v=3", "./engine.js": "./engine.js?v=3", "./explain.js": "./explain.js?v=3", "./openings.js": "./openings.js?v=3", "./sound.js": "./sound.js?v=3", "./sources.js": "./sources.js?v=3", "./words.js": "./words.js?v=3" } }</script>
-<script type="module" src="app.js?v=3"></script>
+<link rel="stylesheet" href="style.css?v=4">
+<script type="importmap">{ "imports": { "./board.js": "./board.js?v=4", "./engine.js": "./engine.js?v=4", "./explain.js": "./explain.js?v=4", "./openings.js": "./openings.js?v=4", "./sound.js": "./sound.js?v=4", "./sources.js": "./sources.js?v=4", "./words.js": "./words.js?v=4" } }</script>
+<script type="module" src="app.js?v=4"></script>
 </head>
 <body>
 <main>
