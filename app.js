@@ -20,7 +20,7 @@ const san = (c, s) => h('span', { className: 'san' }, s.split(PIECE).map(x => (P
 const rich = s => s.split(/(\*[^*]+\*|`[^`]+`)/).filter(Boolean).map(x => (x[0] === '*' ? h('b', null, rich(x.slice(1, -1))) : x[0] === '`' ? san(x[1], x.slice(2, -1)) : x));
 const draws = { play: '<path d="M3 1l11 7-11 7z"/>', bad: '<path fill="#c4261b" d="M1 8.500h15V4l12 7-12 7v-4.500H1z"/>', good: '<path fill="#1f7d48" d="M1 8.500h15V4l12 7-12 7v-4.500H1z"/>', since: '<path fill="none" stroke="#59616c" stroke-width="2.500" stroke-dasharray="5 4" d="M1 11h28"/><path fill="none" stroke="#c4261b" stroke-width="2.500" d="M11 7l8 8m0-8l-8 8"/>', idea: '<path fill="none" stroke="#35654a" stroke-width="1.800" d="M15 5C11 2 6 2 2 3.500v14C6 16 11 16 15 19c4-3 9-3 13-1.500v-14C24 2 19 2 15 5zm0 0v14"/>' };
 const icon = k => { const t = h('template'); t.innerHTML = `<svg viewBox="0 0 ${k === 'play' ? '16 16' : '30 22'}" aria-hidden="true">${draws[k]}</svg>`; return t.content.firstChild; };
-const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(`giati.${k}`)); localStorage.setItem(`giati.${k}`, JSON.stringify(v)); } catch { return null; } };
+const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(`chess-analysis.${k}`)); localStorage.setItem(`chess-analysis.${k}`, JSON.stringify(v)); } catch { return null; } };
 const last = {}, changed = (k, v) => { const s = JSON.stringify(v); return last[k] !== s && ((last[k] = s), true); };
 
 // ---------- the game ----------
