@@ -1,6 +1,6 @@
 // The page: the game as a tree of positions, the engines, and the score sheet. Every number and every best move on it comes from Stockfish.
 import { Chess, explainMove, explainPosition, extra, grade, winPct, walk } from './explain.js';
-import { say, join, state, GRADE } from './words.js';
+import { say, join, costs, state, GRADE } from './words.js';
 import { makeEngine } from './engine.js';
 import { makeBoard } from './board.js';
 import * as book from './openings.js';
@@ -168,24 +168,23 @@ const helper = (e, signal) => ({ go: (f, o) => e.go(f, { ...o, signal }), value:
 async function reason(e, n, signal) {
   const best = known(n.parent.fen).lines[0], reply = known(n.fen)?.lines[0], { grade: g, theory } = judge(n);
   if (n.why && same(n.why.from[0], best) && same(n.why.from[1], reply) && (g > 0) === (n.why.kind !== 'good')) return;
-  n.why = { ...await explainMove(helper(e, signal), n.parent.fen, n.move.san, { best, reply, theory }), from: [best, reply], id: ++ids };
+  n.why = { ...await explainMove(helper(e, signal), n.parent.fen, n.move.san, { best, reply, theory, past: trail(n.parent).slice(1).map(x => x.move) }), from: [best, reply], id: ++ids };
 }
 async function scan() { // go through the whole game, then look longer at the moves that seem wrong
   pass.abort(); pass = new AbortController();
   const { signal } = pass, on = mainline().filter(n => ended(n.fen) == null), todo = on.filter(n => !(known(n.fen)?.q >= FIRST * .9)), p = progress = { done: 0, all: todo.length };
   try {
     await Promise.all(todo.map(n => ask(1, signal, async e => { keep(n.fen, await e.go(n.fen, { nodes: FIRST, signal })); p.done++; paint(); })));
-    progress = null;
-    const slips = mainline().filter(n => judge(n)?.drop >= 4).sort((a, b) => judge(b).drop - judge(a).drop);
+    const slips = mainline().filter(n => judge(n)?.drop >= 4).sort((a, b) => judge(b).drop - judge(a).drop), q = progress = { done: 0, all: slips.length, why: true };
     await Promise.all(slips.map(n => ask(2, signal, async e => {
       for (const f of [n.parent.fen, n.fen]) if (ended(f) == null && !(known(f).q >= SECOND * .9)) keep(f, await e.go(f, { nodes: SECOND, signal }));
       if (judge(n).grade) await reason(e, n, signal);
       paint();
       if (judge(n).grade < 2 || !['quiet', 'unclear'].includes(n.why.kind)) return;
       for (const f of [n.parent.fen, n.fen]) if (ended(f) == null && !(known(f).q >= THIRD * .9)) keep(f, await e.go(f, { nodes: THIRD, signal }));
-      await reason(e, n, signal); paint();
-    })));
-    save();
+      await reason(e, n, signal);
+    }).then(() => { q.done++; paint(); })));
+    progress = null; paint(); save();
   } catch (err) { if (!signal.aborted) fail(err); }
 }
 
@@ -258,7 +257,7 @@ function linesView() { // the lines of the position in the game: they stay in pl
 }
 
 function whyView(j) {
-  const n = node, w = n.why, s = n.state, box = $('why'), idea = bk?.idea([n.fen]), slips = n.move ? null : [mainline().map(x => [judge(x)?.grade, x.why?.id]), progress, game.side];
+  const n = node, w = n.why, s = n.state, box = $('why'), idea = bk?.idea([n.fen]), slips = n.move ? null : [mainline().map(x => [judge(x)?.grade, x.why?.id, score(x.fen)?.text]), progress, game.side];
   if (changed('why', [n.id, tree, j && [j.grade, j.best, Math.round(j.was), Math.round(j.now)], w?.id, s?.id, n.failed, !!idea, slips, score(n.fen)?.text])) box.replaceChildren(...(n.move ? moveView(n, j, w, s, idea) : startView(s)).filter(Boolean));
   document.querySelectorAll('.step.on').forEach(e => e.classList.remove('on'));
   if (line) document.querySelector(`[data-step="${line.id}/${line.i}"]`)?.classList.add('on');
@@ -268,7 +267,7 @@ function moveView(n, j, w, s, idea) {
   const out = [h('h2', null, h('span', { className: 'no' }, no(n)), h('span', null, san(c, n.move.san), g > 0 && h('span', { className: `g${g}` }, ` ${NAG[g]}`)), b && h('small', { title: j ? `Πιθανότητα νίκης: ${Math.round(j.was)}% → ${Math.round(j.now)}%` : '' }, g ? `${a.text} → ${b.text}` : b.text))];
   if (n.failed) return [...out, h('p', { className: 'verdict' }, 'Η εξήγηση δεν βγήκε. ', link('Δοκίμασε ξανά', () => { n.failed = false; look(); }))];
   if (!ok) return [...out, h('p', { className: 'verdict wait' }, j ? [h('span', { className: `g${g}` }, GRADE[g]), '. '] : null, 'Υπολογίζω…')];
-  out.push(h('p', { className: 'verdict' }, h('b', { className: `g${g}` }, j.best ? 'Η καλύτερη κίνηση' : j.theory ? 'Γνωστό άνοιγμα' : GRADE[g]), g && w.cost ? [': ', rich(low(say(w.cost, c)))] : '.'));
+  out.push(h('p', { className: 'verdict' }, h('b', { className: `g${g}` }, j.best ? 'Η καλύτερη κίνηση' : j.theory ? 'Γνωστό άνοιγμα' : GRADE[g]), g && w.cost ? [': ', rich(low(costs(w)))] : '.'));
   if (g) {
     const good = { id: 'good', base: n.parent, steps: w.bestLine, tone: 'good', point: w.bestPoint, marks: w.bestMarks }, missed = w.kind === 'missed', plus = missed ? w.how.map(f => say(f, c)).join(' ') : join(w.better, c);
     if (!missed) out.push(reasonRow('bad', rich(w.how.map(f => say(f, c)).join(' ')), { id: 'bad', base: n, steps: w.line, tone: 'bad', point: w.point, marks: w.marks }));
@@ -297,9 +296,13 @@ function startView(s) {
   return [
     h('h2', null, 'Κρίσιμες στιγμές'),
     h('div', { className: 'sides' }, ['w', 'b'].map(c => h('button', { ariaPressed: String(c === side), onclick: () => { game.side = c; paint(); } }, SIDE[c]))),
-    progress && h('p', { className: 'wait', style: 'margin-top:8px' }, `Ψάχνω τα λάθη: ${progress.done} από ${progress.all}`),
-    list.length ? h('ul', null, list.map(n => { const j = judge(n), w = n.why?.kind !== 'good' && n.why; return h('li', null, h('button', { onclick: () => go(n) }, h('span', null, no(n), ' ', san(side, n.move.san), h('b', { className: `g${j.grade}` }, NAG[j.grade])), h('span', null, w ? rich(say(w.cost ?? w.how[0], side)) : `${Math.round(j.was)}% → ${Math.round(j.now)}%`))); })) : !progress && h('p', { style: 'margin-top:8px' }, 'Δεν βρέθηκε λάθος εδώ.')];
+    progress && h('p', { className: 'wait', style: 'margin-top:8px' }, `${progress.why ? 'Εξηγώ' : 'Ψάχνω'} τα λάθη: ${progress.done} από ${progress.all}`),
+    list.length ? h('ul', null, list.map(n => { const j = judge(n), w = n.why?.kind !== 'good' && n.why; return h('li', null, h('button', { onclick: () => go(n) }, h('span', null, no(n), ' ', san(side, n.move.san), h('b', { className: `g${j.grade}` }, NAG[j.grade]), h('small', null, `${score(n.parent.fen).text} → ${score(n.fen).text}`)), h('span', null, w ? brief(w) : progress ? 'Υπολογίζω…' : 'Πάτησε για την εξήγηση.'))); })) : !progress && h('p', { style: 'margin-top:8px' }, 'Δεν βρέθηκε λάθος εδώ.')];
 }
+const brief = w => { // a mistake in the list: what it costs, and what else goes wrong
+  const best = san(w.color, w.bestSan), [first, also] = [w.cost ?? w.how[0], w.also].map(f => f && say(f, w.color)), missed = w.kind === 'missed';
+  return [missed && !w.cost && ['Καλύτερα ', best, '. '], rich(first), also && (missed && w.cost && w.also[0] !== 'notAll' && !w.also[1].by ? [' Με ', best, ' ', rich(low(also))] : [' ', rich(also)])];
+};
 const critical = c => mainline().slice(1).filter(n => n.move.color === c && judge(n)?.grade).sort((a, b) => judge(b).grade - judge(a).grade || judge(b).drop - judge(a).drop)
   .filter((n, i) => i < (judge(n).grade > 1 ? 6 : 3)).sort((a, b) => a.id - b.id); // the six worst mistakes of one side; small slips only when there are few mistakes
 const nextSlip = () => { const on = mainline(), i = on.findLastIndex(n => trail(node).includes(n)), list = game.side ? critical(game.side) : [...critical('w'), ...critical('b')]; return on.slice(i + 1).find(n => list.includes(n)); };
@@ -391,7 +394,7 @@ function listView(rows, more) {
     const me = g.me, sign = me ? { '1-0': me === 'w' ? '1' : '0', '0-1': me === 'w' ? '0' : '1' }[g.result] ?? '½' : '';
     return h('button', { onclick: () => { try { const p = readPgn(g.pgn); open({ ...p, tags: p.headers, me }); turn('game'); } catch (err) { oops(err); } } }, h('b', null, sign), h('span', null, me ? [img(me, 'K'), ' ', me === 'w' ? g.black : g.white] : `${g.white} – ${g.black}`, ' ', h('small', null, me ? (me === 'w' ? g.be : g.we) : g.result)), h('small', null, [g.speed, g.date && new Date(g.date).toLocaleDateString('el', { day: 'numeric', month: 'short', year: '2-digit' })].filter(Boolean).join(', ')));
   }));
-  const next = f => f && h('p', null, link('Περισσότερες παρτίδες', async e => { const p = e.target.parentNode; e.target.disabled = true; try { const r = await f(); put(r.games.map(whose)); p.replaceWith(next(r.more) ?? ''); } catch (err) { p.replaceChildren(h('span', { className: 'bad' }, err.message)); } }));
+  const next = (f, trouble) => f && h('p', null, trouble && h('span', { className: 'bad' }, trouble, ' '), link(trouble ? 'Δοκίμασε ξανά' : 'Περισσότερες παρτίδες', async e => { const p = e.target.parentNode; e.target.disabled = true; try { const r = await f(); put(r.games.map(whose)); p.replaceWith(next(r.more) ?? ''); } catch (err) { p.replaceWith(next(f, err.message)); } }));
   put(rows);
   $('games').replaceChildren(rows.length ? box : h('p', null, 'Δεν βρέθηκαν παρτίδες.'), next(more) ?? '');
 }
@@ -470,7 +473,7 @@ $('tabs').onclick = e => e.target.dataset.tab && turn(e.target.dataset.tab);
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b) DO[b.dataset.do](); });
 document.addEventListener('keydown', e => {
   if (e.target.closest?.('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
-  const k = { ArrowLeft: 'back', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'last', f: 'flip', φ: 'flip', n: 'slip', ν: 'slip' }[e.key];
+  const k = { ArrowLeft: 'back', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'last', f: 'flip', φ: 'flip', n: 'slip', ν: 'slip' }[e.key.length > 1 ? e.key : e.key.toLowerCase()];
   if (e.key === 'Escape' && line) go(node); else if (k) { e.preventDefault(); DO[k](); }
 });
 

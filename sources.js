@@ -16,7 +16,8 @@ export async function chesscom(user) {
   let left = [];
   const page = async () => {
     while (left.length < 25 && archives.length) {
-      const { games } = await (await get(archives.pop())).json();
+      const { games } = await (await get(archives.at(-1))).json();
+      archives.pop(); // only now: after a failed request the same month is asked for again
       left.push(...games.filter(g => g.rules === 'chess' && g.pgn).reverse());
     }
     const games = left.splice(0, 25).map(g => ({
@@ -50,7 +51,9 @@ const bare = t => { // moves only: no comments, side lines or symbols
 export function readPgn(text) { // -> { headers, start: fen, moves: ['e4', ...] }
   const tags = Object.fromEntries([...text.matchAll(/^\s*\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]/gm)].map(m => [m[1], m[2]]));
   if (tags.Variant && !/standard|chess$|from position/i.test(tags.Variant)) throw new Error('Αυτή η παρτίδα είναι παραλλαγή (π.χ. Chess960). Διαβάζονται μόνο κανονικές παρτίδες.');
-  const c = new Chess(tags.FEN || undefined), start = c.fen(), body = bare(text.replace(/^\s*\[.*\]\s*$/gm, ''));
+  const from = tags.FEN && readFen(tags.FEN);
+  if (from === null) throw new Error('Η αρχική θέση (FEN) της παρτίδας δεν διαβάζεται.');
+  const c = new Chess(from || undefined), start = c.fen(), body = bare(text.replace(/^\s*\[.*\]\s*$/gm, ''));
   const moves = [];
   for (const t of body.replace(/\d+\s*\.(\.\.)?|\d+…/g, ' ').split(/\s+/)) {
     const s = t.replace(/[!?]+$/, '');

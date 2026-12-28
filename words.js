@@ -14,16 +14,19 @@ const NUM = ['', 'ένα', 'δύο', 'τρία', 'τέσσερα', 'πέντε',
 const and = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' και ' + a.at(-1));
 const up = s => s && s.replace(/^(\*?)(.)/, (_, b, c) => b + c.toUpperCase());
 const mv = s => `\`${s.color}${s.san}\``, mvs = a => a.map(mv).join(' ');
+const rival = s => (s.piece === 'p' ? `το ${mv(s)} ${SIDE[s.color][2]}` : mv(s)); // a pawn move has no picture that shows whose it is
 const pile = a => and([...new Set(a)].map(t => { const n = a.filter(x => x === t).length; return n > 1 ? `${(W[t][2] !== 'n' && MASC[n]) || NUM[n]} ${W[t][3]}` : W[t][1]; })); // πύργο και δύο πιόνια
-const goods = h => pile(h.won) + (h.lost.length ? ` για ${pile(h.lost)}` : '');
+const goods = h => (h.pawn ? `το ${h.free ? 'ελεύθερο ' : ''}πιόνι στο ${h.pawn}` : h.free ? 'ελεύθερο πιόνι' : pile(h.won) + (h.lost.length ? ` για ${pile(h.lost)}` : ''));
+const get = h => [h.back && `να πάρει πίσω ${atA(h.back)}`, h.won.length && `να κερδίσει ${goods(h)}`].filter(Boolean).join(' και ');
 const plus = h => (h.lost.length ? goods(h) : `${h.won.length > 1 ? pile(h.won) : { p: 'ένα πιόνι', n: 'έναν ίππο', b: 'έναν αξιωματικό', r: 'έναν πύργο', q: 'μία βασίλισσα' }[h.won[0]]} παραπάνω`);
+const has = f => `${f.after ? 'μένει με' : 'έχει'} ${plus(f)}`; // `after` = once the exchange that is going on is over
 const line = (a, b) => (a[0] === b[0] ? `τη στήλη ${a[0]}` : a[1] === b[1] ? `την ${a[1]}η γραμμή` : 'τη διαγώνιο');
 
 // `me` = the side the sentence is about; the other side's things are marked "του Μαύρου"
 const of = (f, me) => (f.c && f.c !== me ? ' ' + SIDE[f.c][2] : '');
 const SAY = {
   // how something is won
-  mate: f => (f.shut ? `*ματ τελευταίας γραμμής*${f.n > 1 ? ` σε ${f.n}` : ''}: ο βασιλιάς είναι κλεισμένος από τα ${f.shut === 'pawns' ? 'πιόνια' : 'κομμάτια'} του` : f.n === 1 ? `*ματ* με ${mv(f.by)}` : `*ματ σε ${f.n}* κινήσεις`),
+  mate: f => (f.shut ? `*ματ τελευταίας γραμμής*${f.n > 1 ? ` σε ${f.n}` : ''}: ο βασιλιάς είναι κλεισμένος από τα ${f.shut === 'pawns' ? 'πιόνια' : 'κομμάτια'} του` : f.n === 1 ? `*ματ*${f.by ? ` με ${mv(f.by)}` : ''}` : `*ματ σε ${f.n}* κινήσεις`),
   promotion: f => `*προαγωγή*: το πιόνι φτάνει στο ${f.sq} και γίνεται ${W[f.type][0]}`,
   runner: f => `το πιόνι φτάνει στο ${f.sq}, και για να μη γίνει βασίλισσα χάνεται ${the(f.type)}`,
   free: ({ p }) => `${at(p)} είναι *απροστάτευτ${end(p.type)}*`,
@@ -60,19 +63,22 @@ const SAY = {
   intoFork: f => `${the(f.type)} μπήκε στο ${f.square}, μέσα στο διπλό χτύπημα`,
   flight: f => `${at(f)} κλείνει την έξοδο του βασιλιά`,
   // what it costs
-  loses: f => `χάνει ${goods(f)}`,
-  missedGain: f => `μπορούσε να κερδίσει ${goods(f)}`,
+  loses: f => `${f.won.includes('Q') ? 'δίνει' : 'χάνει'} ${goods(f)}${f.gain ? `, ενώ μπορούσε ${get(f.gain)}` : ''}`,
+  missedGain: f => `μπορούσε ${get(f)}`,
   // longer stories
   uneven: f => `άνιση αλλαγή: ${goods(f)}, και εδώ συμφέρει ${SIDE[f.c][1]}`,
   perpetual: () => 'υπήρχε *διαρκές σαχ*, δηλαδή ισοπαλία',
   badTrade: f => `οδηγεί σε αλλαγές, και με λιγότερα κομμάτια κρίνει το επιπλέον υλικό ${SIDE[f.c][2]} (+${f.n})`,
   kingHunt: f => `τα σαχ βγάζουν τον βασιλιά στα ανοιχτά, στο ${f.sq}`,
   initiative: f => `${SIDE[f.c][0]} έχει λιγότερο υλικό και πρέπει να επιτίθεται· εδώ δίνει χρόνο για ${mv(f.by)}`,
-  tradeOff: f => (f.bare ? 'αλλάζονται όλα και μένει χαμένο φινάλε πιονιών' : `αλλάζονται ${f.type === 'q' ? 'οι βασίλισσες' : `οι ${{ r: 'πύργοι', b: 'αξιωματικοί', n: 'ίπποι' }[f.type]}`} και μένει χειρότερ${f.few ? 'ο φινάλε' : 'η θέση'}`),
+  tradeOff: f => (f.bare ? `αλλάζονται όλα και μένει ${f.good ? 'κερδισμένο' : 'χαμένο'} φινάλε πιονιών` : `αλλάζονται ${f.type === 'q' ? 'οι βασίλισσες' : `οι ${{ r: 'πύργοι', b: 'αξιωματικοί', n: 'ίπποι' }[f.type]}`} και μένει ${f.good ? 'καλύτερ' : 'χειρότερ'}${f.few ? 'ο φινάλε' : 'η θέση'}`),
   threatens: f => `έρχεται ${mv(f.by)} με απειλή ${mv(f.next)}. ${up(raw(f.say))}`,
   chased: ({ p, by }) => `${the(by)} διώχνει ${atA(p)}, και χάνεται χρόνος`,
   couldChase: ({ p }) => `διώχνει ${atA(p)} και κερδίζει χρόνο`,
+  notAll: () => 'η διαφορά είναι μεγαλύτερη από το υλικό',
   noForce: f => (f.size > 2 ? 'δεν βρέθηκε απλός λόγος· δες τις δύο συνέχειες' : f.size > 1 ? 'η θέση χειροτερεύει, χωρίς να χάνεται κάτι άμεσα' : 'μικρή διαφορά, δεν χάνεται κάτι άμεσα'),
+  answer: f => `η απάντηση ${mv(f.by)} ${raw(f.does)}`,
+  runs: (f, me) => `το ${f.free ? 'ελεύθερο ' : ''}πιόνι${of(f, me)} στο ${f.sq} ${f.free ? '' : 'γίνεται ελεύθερο και '}φτάνει ως το ${f.to}`,
   // drawbacks of a quiet move
   noCastling: f => `χάνεται το ${f.short ? 'μικρό ' : ''}ροκέ`,
   movesAgain: f => `παίζει ξανά ${them(f.type)}, ενώ ${NUM[f.n] ?? f.n} κομμάτια δεν έχουν βγει ακόμα`,
@@ -80,33 +86,34 @@ const SAY = {
   loosens: () => 'χαλαρώνει τα πιόνια μπροστά στον βασιλιά',
   bishopForKnight: () => 'δίνει αξιωματικό για ίππο',
   // what a move does
-  castles: () => 'βάζει τον βασιλιά σε ασφάλεια και φέρνει τον πύργο στο παιχνίδι',
+  castles: f => `βάζει τον βασιλιά σε ασφάλεια${f.more ? '' : ' και φέρνει τον πύργο στο παιχνίδι'}`,
   becomes: f => `το πιόνι γίνεται ${W[f.type][0]}`,
-  stops: f => `σταματά ${mv(f.by)}${f.mate ? (f.mate > 1 ? ` (ματ σε ${f.mate})` : '') : f.won ? `, που κέρδιζε ${goods(f.won)}` : ''}`,
+  stops: f => `σταματά ${rival(f.by)}${f.mate ? (f.mate > 1 ? ` (ματ σε ${f.mate})` : '') : f.won && f.won.won.length + f.won.lost.length < 4 ? `, που κέρδιζε ${goods({ ...f.won, pawn: null })}` : ''}`,
   takes: ({ p }) => `παίρνει ${atA(p)}`,
   takesBack: ({ p }) => `παίρνει πίσω στο ${p.square}`,
   saves: f => `βγάζει ${them(f.type)} από τον κίνδυνο`,
-  guards: ({ p }) => `φυλάει ${atA(p)}`,
+  guards: ({ p, took }) => `${took ? 'σώζει' : 'φυλάει'} ${atA(p)}`,
   hits: f => `χτυπά ${f.at.length > 1 ? pile(f.at.map(p => p.type)) : atA(f.at[0])}`,
   develops: f => `αναπτύσσει ${them(f.type)}`,
   space: () => 'πιάνει χώρο στο κέντρο',
-  solid: f => ({ ahead: 'κρατά το πλεονέκτημα', even: 'κρατά την ισορροπία', same: 'δεν χάνει κάτι άμεσα' }[f.how]),
-  checks: () => 'σαχ',
+  solid: f => ({ ahead: 'κρατά το πλεονέκτημα', edge: 'κρατά ένα μικρό πλεονέκτημα', even: 'κρατά την ισορροπία', falls: 'κάτι χάνεται έτσι κι αλλιώς', best: 'είναι η καλύτερη που υπάρχει', close: 'διαφέρει λίγο από την καλύτερη', same: 'δεν χάνει κάτι άμεσα' }[f.how]),
   isMate: () => '*ματ*',
   stalemate: () => '*πατ*: ο βασιλιάς δεν απειλείται, αλλά δεν υπάρχει νόμιμη κίνηση, άρα ισοπαλία',
   isDraw: () => 'η παρτίδα τελειώνει ισόπαλη',
   lostAnyway: f => `το ματ δεν σταματά· αυτό μόνο το καθυστερεί`,
-  prevents: f => `δεν επιτρέπει ${mv(f.by)}`,
+  prevents: f => `δεν επιτρέπει ${rival(f.by)}`,
   // what the engine says about single pieces
-  kingDanger: (f, me) => `ο βασιλιάς${of(f, me)} μένει εκτεθειμένος στην επίθεση`,
+  kingDanger: (f, me) => `${f.by ? `με ${mv(f.by)} ` : ''}ο βασιλιάς${of(f, me)} μένει εκτεθειμένος στην επίθεση`,
+  attackGone: (f, me) => `με ${mv(f.by)} ο βασιλιάς${of(f, me)} θα έμενε εκτεθειμένος στην επίθεση`,
   staysPinned: ({ p, by }) => `${at(p)} μένει *καρφωμέν${end(p.type)}* από ${atA(by)}`,
-  weaker: ({ p, than }) => `${the(p.type)} είναι πιο αδύναμ${end(p.type)} στο ${p.square} παρά στο ${than}`,
+  weaker: ({ p, than, go }) => (go ? `${the(p.type)} θα ήταν πιο δυνατ${{ ος: 'ός', η: 'ή', ο: 'ό' }[end(p.type)]} στο ${than}` : `${the(p.type)} είναι πιο αδύναμ${end(p.type)} στο ${p.square} παρά στο ${than}`),
   stronger: (f, me) => `${the(f.p.type)}${of(f, me)} γίνεται πιο δυνατ${{ ος: 'ός', η: 'ή', ο: 'ό' }[end(f.p.type)]} στο ${f.p.square}`,
   // why a position is better (`me` = the side that is better, none when it is even)
   now: f => `με ${mv(f.by)}. ${up(raw(f.say))}`,
   mateComes: f => `το ματ έρχεται σε ${f.n}`,
-  ahead: f => `έχει ${plus(f)}`,
-  imbalance: f => `${SIDE[f.c][0]} έχει ${plus(f)}`,
+  ahead: f => has(f),
+  imbalance: f => `${SIDE[f.c][0]} ${has(f)}`,
+  drops: f => (f.won[0] === 'Q' ? `${f.same ? SIDE[f.by][0] + ' ' : ''}${f.won.length > 1 ? 'κερδίζει' : 'βγάζει'} ${goods(f)}` : `${f.same ? '' : SIDE[f.c][0] + ' '}χάνει ${goods(f)}`),
   kingOpen: (f, me) => `ο βασιλιάς${of(f, me)} είναι εκτεθειμένος`,
   kingSafer: (f, me) => `ο βασιλιάς${of(f, me)} είναι πιο ασφαλής`,
   strong: (f, me) => `${at(f.p, of(f, me))} είναι πολύ δυνατ${{ ος: 'ός', η: 'ή', ο: 'ό' }[end(f.p.type)]}`,
@@ -124,7 +131,7 @@ const SAY = {
   noIsolated: f => `δεν μένει απομονωμένο πιόνι στο ${f.sq}`,
   noDoubled: f => `δεν διπλώνουν πιόνια στη στήλη ${f.file}`,
   healthier: (f, me) => `τα πιόνια${of(f, me)} είναι πιο γερά`,
-  passer: (f, me) => `το ελεύθερο πιόνι${of(f, me)}${f.sq ? ` στο ${f.sq}` : ''} ${f.further ? 'είναι πιο μπροστά' : 'μπορεί να τρέξει'}`,
+  passer: (f, me) => f.soon ? `${f.sq ? 'το' : 'ένα'} πιόνι${of(f, me)}${f.sq ? ` στο ${f.sq}` : ''} γίνεται ελεύθερο` : `το ελεύθερο πιόνι${of(f, me)}${f.sq ? ` στο ${f.sq}` : ''} ${f.further ? 'είναι πιο μπροστά' : 'μπορεί να τρέξει'}`,
   pawnsRun: (f, me) => `τα πιόνια${of(f, me)} προχωρούν περισσότερο`,
   centre: (f, me) => `τα πιόνια${of(f, me)} κρατούν το κέντρο${f.at.length ? ` (${f.at.join(', ')})` : ''}`,
   bishopPair: (f, me) => (f.still ? 'έχει το ζευγάρι των αξιωματικών' : `μένει το ζευγάρι των αξιωματικών${of(f, me)}`),
@@ -132,7 +139,12 @@ const SAY = {
 };
 const raw = ([k, f], me) => SAY[k](f ?? {}, me);
 export const say = (fact, me) => up(raw(fact, me)) + '.';
-export const join = (facts, me) => (facts.length ? up(and(facts.map(f => raw(f, me)))) + '.' : ''); // what a move does, in one sentence
+const pawn = ([, f]) => (f.say ? pawn(f.say) : f.p?.type === 'p');
+export const costs = ({ cost: [k, h], how, kind, color }) => { // what a move costs; when the reason names a pawn with its square, this does not say the square as well
+  const cut = x => (pawn(how[0]) ? { ...x, pawn: null } : x);
+  return say([k, kind === 'missed' && h.gain ? { ...h, gain: cut(h.gain) } : cut(h)], color);
+};
+export const join = (facts, me) => (facts.length ? up(and(facts.map(([k, f]) => raw([k, { ...f, more: facts.length > 1 }], me)))) + '.' : ''); // what a move does, in one sentence
 export const GRADE = ['Καλή κίνηση', 'Ανακρίβεια', 'Λάθος', 'Σοβαρό σφάλμα'];
 export const plain = s => s.replace(/`[wb]([^`]+)`/g, '$1').replaceAll('*', '');
 // "Καλύτερα ο Λευκός: έχει ένα πιόνι παραπάνω και ..." -> [who, why]

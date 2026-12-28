@@ -16,7 +16,7 @@ globalThis.Worker = class { // Stockfish as a program instead of a browser worke
 };
 const { makeEngine } = await import('../engine.js');
 const { Chess, explainMove, explainPosition, winPct } = await import('../explain.js');
-const { say, join, plain, state, GRADE } = await import('../words.js');
+const { say, join, costs, plain, state, GRADE } = await import('../words.js');
 
 const puzzles = JSON.parse(readFileSync(new URL('./puzzles.json', import.meta.url)));
 const pool = await Promise.all(Array.from({ length: +(process.env.ENGINES ?? 3) }, makeEngine));
@@ -24,22 +24,22 @@ export const each = async (items, fn) => { const out = []; let i = 0; await Prom
 
 // the last move of each game is the mistake; Lichess supplies the right answer to it
 export const runPuzzles = (a = 0, b = 100, explain = explainMove) => each(puzzles.slice(a, b), async (p, e) => {
-  const s = p.pgn.split(' '), c = new Chess(); s.slice(0, -1).forEach(x => c.move(x));
-  const fen = c.fen(), r = await explain(e, fen, s.at(-1)), after = c.move(s.at(-1)).after, l = (await e.go(after))[0], now = await explainPosition(e, after, l), v = l.mate ?? l.cp;
+  const s = p.pgn.split(' '), c = new Chess(), past = s.slice(0, -1).map(x => c.move(x));
+  const fen = c.fen(), r = await explain(e, fen, s.at(-1), { past }), after = c.move(s.at(-1)).after, l = (await e.go(after))[0], now = await explainPosition(e, after, l), v = l.mate ?? l.cp;
   return { id: p.id, state: plain(state(now).join('')), sideRight: !now.lead || now.lead === (v > 0 === (c.turn() === 'w') ? 'w' : 'b'), fen, themes: p.themes, agrees: [r.line, r.bestLine].some(l => l[0]?.lan === p.solution[0]) || r.reply === p.solution[0], ...r };
 });
 // ordinary games: every move that costs 5+ points of winning chances
 export const runGames = async (a, b, explain = explainMove) => {
   const plies = [];
-  puzzles.slice(a, b).forEach((p, g) => { const c = new Chess(); p.pgn.split(' ').forEach((s, i) => { plies.push({ g: a + g, i, fen: c.fen(), san: s }); c.move(s); }); });
+  puzzles.slice(a, b).forEach((p, g) => { const c = new Chess(), past = []; p.pgn.split(' ').forEach((s, i) => { plies.push({ g: a + g, i, fen: c.fen(), san: s, past: past.slice() }); past.push(c.move(s)); }); });
   const ev = await each(plies, async (p, e) => (await e.go(p.fen, { nodes: 80000 }))[0]);
   const bad = plies.filter((p, k) => plies[k + 1]?.g === p.g && ev[k] && ev[k + 1] && winPct(ev[k]) - (100 - winPct(ev[k + 1])) >= 5);
-  return each(bad, async (p, e) => ({ g: p.g, ply: p.i, fen: p.fen, ...(await explain(e, p.fen, p.san)) }));
+  return each(bad, async (p, e) => ({ g: p.g, ply: p.i, fen: p.fen, ...(await explain(e, p.fen, p.san, { past: p.past })) }));
 };
 export const done = () => pool.forEach(e => e.stop());
 
 // everything the page would show for a move, as plain text
-export const text = r => [r.cost && say(r.cost, r.color), ...(r.kind === 'good' ? [join(r.how, r.color)] : r.how.map(f => say(f, r.color))), r.because && say(r.because, r.color)].filter(Boolean).map(plain);
+export const text = r => [r.cost && costs(r), ...(r.kind === 'good' ? [join(r.how, r.color)] : r.how.map(f => say(f, r.color))), r.because && say(r.because, r.color)].filter(Boolean).map(plain);
 export const better = r => (r.kind === 'missed' || r.kind === 'good' ? '' : plain(join(r.better, r.color)));
 const san = a => a.map(s => s.san).join(' ');
 export const show = r => r.error ?? `${r.id ? '#' + r.id : `g${r.g}p${r.ply}`} ${r.kind}/${r.motif}/${r.cause} ${GRADE[r.grade]} ${Math.round(r.before)}>${Math.round(r.after)}  ${r.fen}\n  ${r.san}: ${r.kind === 'missed' ? `[${r.bestSan}] ` : ''}${text(r).join(' ')}\n  line ${san(r.line)} | best ${san(r.bestLine)} -> ${better(r)}`;
@@ -49,7 +49,7 @@ if (pathToFileURL(process.argv[1] ?? '').href === import.meta.url) {
   const rows = what === 'games' ? await runGames(+a, +b) : await runPuzzles(+(a ?? 0), +(b ?? 100));
   done();
   if (what === 'games') console.log(rows.map(show).join('\n'));
-  const errors = rows.filter(r => r.error), odd = rows.filter(r => !r.error && (!text(r).length || r.state === '' || /undefined|null|NaN|\[object/.test(text(r).join(' ') + better(r) + r.state) || r.sideRight === false));
+  const errors = rows.filter(r => r.error), odd = rows.filter(r => !r.error && (!text(r).length || r.state === '' || /undefined|null|NaN|\[object/.test(text(r).join(' ') + better(r) + (r.state ?? '')) || r.sideRight === false));
   const wrong = what === 'games' ? [] : rows.filter(r => !r.error && !r.agrees);
   console.log(`${rows.length} explained, ${errors.length} errors, ${odd.length} with broken text${what === 'games' ? '' : `, ${wrong.length} that miss the known answer`}, ${Math.round((Date.now() - t) / 1000)} s`);
   [...errors, ...odd, ...wrong].slice(0, 5).forEach(r => console.log(show(r)));

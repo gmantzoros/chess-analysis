@@ -38,7 +38,7 @@ export async function makeEngine() {
       });
     } finally { signal?.removeEventListener('abort', halt); }
     signal?.throwIfAborted();
-    return out.filter(Boolean);
+    return out.filter(Boolean).map(l => ({ ...l, nodes })); // finished: the last report comes some way before the end, but the whole search counts
   }, signal);
 
   // the engine's judgement of a position without searching, in pawns for White; null when the side to move is in check.
