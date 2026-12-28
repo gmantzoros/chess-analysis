@@ -387,7 +387,7 @@ function listView(rows, more) {
 const whose = g => ({ ...g, me: g.white.toLowerCase() === $('user').user.value.trim().toLowerCase() ? 'w' : g.black.toLowerCase() === $('user').user.value.trim().toLowerCase() ? 'b' : null });
 $('user').onsubmit = async e => {
   e.preventDefault();
-  const name = $('user').user.value.trim(), site = $('user').site.value, go = e.submitter;
+  const name = $('user').user.value.trim(), site = $('user').site.value, go = e.target.querySelector('button');
   if (!name) return;
   $('games').replaceChildren(h('p', { className: 'wait' }, 'Φέρνω τις παρτίδες…')); go.disabled = true;
   try { const r = await (site === 'lichess' ? lichess : chesscom)(name); store('user', { name, site }); listView(r.games.map(whose), r.more); } catch (err) { oops(err); }
