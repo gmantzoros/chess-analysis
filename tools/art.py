@@ -1,5 +1,5 @@
 """Makes the boards, the pieces and the backgrounds in img/.  python tools/art.py   (needs numpy and pillow)
-The piece shapes are the standard 2D set by Colin M.L. Burnett (cburnett.css, from chessground)."""
+The piece shapes are the standard 2D set by Colin M.L. Burnett (cburnett.css, from chessground), except for the ebony set: that one is drawn here."""
 import base64, math, re, sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -37,6 +37,13 @@ WALNUT = dict(light=(160, 106, 67), dark=(98, 58, 34), rings=4.8, figure=.55, fi
 FRAME = dict(light=(98, 60, 37), dark=(48, 27, 16), rings=5.5, figure=.6, fibre=.6, pores=.6)
 BOX = dict(light=(252, 238, 206), dark=(228, 197, 146), rings=6.5, figure=.5, fibre=.35, px=300)        # white pieces
 ROSE = dict(light=(98, 58, 37), dark=(38, 20, 13), rings=7.0, figure=.75, fibre=.5, pores=.4, px=300)   # black pieces
+CREAM = dict(light=(243, 231, 212), dark=(226, 208, 182), rings=5, figure=.35, fibre=.5)                # the ebony set, white
+EBONY = dict(light=(88, 78, 72), dark=(58, 50, 46), rings=6, figure=.45, fibre=.6)                      # and black
+TAN = dict(light=(197, 172, 134), dark=(172, 143, 104), rings=3.2, figure=.16, fibre=.62)
+NUT = dict(light=(130, 95, 68), dark=(94, 66, 45), rings=3.6, figure=.20, fibre=.66, pores=.25)
+TABLE = dict(light=(65, 53, 44), dark=(44, 35, 29), rings=5, figure=.13, fibre=.75, pores=.3)
+PALE = dict(light=(214, 180, 128), dark=(170, 126, 78), rings=5, figure=.4, fibre=.4)                   # the pieces that lie on the table
+DEEP = dict(light=(92, 58, 40), dark=(48, 28, 20), rings=6, figure=.6, fibre=.5)
 
 # ---------- marble ----------
 def marble(h, w, seed, base, cloud, vein, veins=1.0, px=140):
@@ -107,6 +114,52 @@ def mat(cell=134, edge=64):
     im = img(out)
     ImageDraw.Draw(im).rectangle((edge - 4, edge - 4, n - edge + 3, n - edge + 3), outline=(104, 146, 98), width=4)
     im.save(OUT / 'board-mat.webp', quality=82, method=6)
+
+def plain(name, light, dark, cell=134, edge=64):
+    """only squares, no frame: the letters stand on the table around it"""
+    n = 8 * cell + 2 * edge; out = np.zeros((n, n, 3), 'float32'); rng = np.random.default_rng(9)
+    for r in range(8):
+        for f in range(8):
+            i = r * 8 + f; fleck = np.random.default_rng(i)                          # short fibres, the way veneer looks close up
+            s = wood(cell, cell, 300 + i, **(light if (r + f) % 2 == 0 else dark)) * (1 + .05 * noise(cell, cell, 19, 84, fleck) + .035 * noise(cell, cell, 7, 61, fleck))[..., None]
+            out[edge + r * cell:edge + (r + 1) * cell, edge + f * cell:edge + (f + 1) * cell] = s * rng.uniform(.97, 1.025)
+    a = Image.new('L', (n, n), 0); ImageDraw.Draw(a).rectangle((edge + 2, edge + 10, n - edge - 3, n - edge + 9), fill=150)
+    a = a.filter(ImageFilter.GaussianBlur(13)); ImageDraw.Draw(a).rectangle((edge, edge, n - edge - 1, n - edge - 1), fill=255)
+    im = img(out); im.putalpha(a); im.save(OUT / f'board-{name}.webp', quality=82, method=6)
+
+# pieces lying on the table, as rounded slabs (middle, half length, radius, squareness) and a stem (from, to, thin, extra at the foot, how fast it narrows); shares of the length
+LATHE = {
+    'pawn': ([(.06, .06, .27, 5), (.145, .04, .225, 4), (.575, .036, .138, 3.4), (.632, .024, .10, 2.4), (.815, .185, .172, 2)], (.14, .72, .072, .15, .10)),
+    'bishop': ([(.045, .045, .205, 5), (.112, .032, .172, 4), (.566, .028, .104, 3.4), (.612, .020, .082, 2.4), (.775, .165, .122, 2), (.955, .034, .032, 2)], (.11, .94, .034, .15, .17)),
+    'rook': ([(.075, .075, .33, 5), (.185, .045, .28, 4), (.665, .034, .215, 3.4), (.86, .14, .245, 9)], (.18, .78, .155, .14, .10)),
+}
+def lying(pic, kind, x0, y0, angle, length, stuff, seed):
+    """seen from above; every point of a turned piece has an exact slope, so the light on it is right"""
+    h, w = pic.shape[:2]; n = 1600; u = np.linspace(0, 1, n, dtype='float32'); slabs, (a, b, thin, more, fall) = LATHE[kind]
+    r = np.where((u >= a) & (u <= b), thin + more * np.exp(-(u - a) / fall), 0)
+    for c, half, wide, p in slabs: r = np.maximum(r, wide * np.clip(1 - np.abs((u - c) / half) ** p, 0, 1) ** (1 / p))
+    r = np.convolve(np.pad(r, 6), np.hanning(13) / 6, 'valid'); slope = np.gradient(r, 1 / (n - 1))
+    c, s = math.cos(angle), math.sin(angle); y, x = np.mgrid[0:h, 0:w].astype('float32')
+    u, v = ((x - x0) * c + (y - y0) * s) / length, (-(x - x0) * s + (y - y0) * c) / length                    # along the piece, across it
+    i = np.clip(u * (n - 1), 0, n - 1).astype(int); on = ((u >= 0) & (u <= 1) & (np.abs(v) < r[i])).astype('float32')
+    drop = np.asarray(Image.fromarray((np.roll(on, (round(length * .07), round(length * .055)), (0, 1)) * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(length * .045)), 'float32') / 255
+    q = np.where(on > 0, v / np.maximum(r[i], 1e-4), 0).clip(-1, 1); d = slope[i]; k = 1 / np.sqrt(1 + d * d)
+    face = np.stack([-d * k * c - q * k * s, -d * k * s + q * k * c, np.sqrt(1 - q * q) * k])                                    # which way the surface looks
+    sun = np.array((-.46, -.62, .64)); sun /= np.linalg.norm(sun); gleam = sun + (0, 0, 1); gleam /= np.linalg.norm(gleam)
+    lit, hi = np.clip(np.tensordot(sun, face, 1), 0, 1), np.clip(np.tensordot(gleam, face, 1), 0, 1) ** 26
+    tex = wood(900, 500, seed, px=420, **stuff)[np.clip(u * 899, 0, 899).astype(int), ((np.arcsin(q) / math.pi + .5) * 499).astype(int)]
+    pic *= (1 - .62 * drop * (1 - on))[..., None]
+    pic[:] = pic * (1 - on[..., None]) + (tex * (.20 + .92 * lit)[..., None] + 70 * hi[..., None]) * on[..., None]
+
+def table(w=1920, h=1080):
+    """a dark table; the pieces lie where the board and the sheet leave room"""
+    pic = wood(w, h, 21, px=420, **TABLE).transpose(1, 0, 2).copy()
+    for kind, x, y, angle, length, stuff, seed in LYING: lying(pic, kind, x, y, angle, length, stuff, seed)
+    y, x = np.mgrid[0:h, 0:w].astype('float32')
+    far = np.clip(np.hypot((x - w * .5) / w, (y - h * .5) / h) * 1.5, 0, 1)
+    img(pic * (1 - .30 * far ** 2)[..., None]).filter(ImageFilter.GaussianBlur(1.6)).save(OUT / 'back-table.webp', quality=74, method=6)
+LYING = (('rook', -300, 800, -.42, 560, PALE, 6), ('bishop', 330, -330, 1.72, 800, PALE, 4), ('pawn', -40, -150, 1.38, 700, PALE, 3),
+         ('pawn', 2260, 640, 2.86, 560, DEEP, 9), ('bishop', 1900, 1290, -1.74, 760, DEEP, 8))
 
 def cloth(name, base, n=256):
     rng = np.random.default_rng(3)
@@ -243,7 +296,10 @@ def piece(svg, white, seed, look, size=192, ss=4):
     col = col * (1 - e) + line * e
     m = arr(mark)[..., None] * (0 if white else .88)
     col = col * (1 - m) + np.array(look['mark'], 'float32') * m
-    # soft shadow on the board
+    return finish(col, solid, n, k, size)
+
+def finish(col, solid, n, k, size):
+    """a soft shadow on the board, then down to the size it is used at"""
     sh = Image.fromarray((solid * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(k * .8))
     sh = np.roll(np.asarray(sh, 'float32') / 255, (round(k * .9), round(k * .45)), (0, 1)) * .42
     a = solid + (1 - solid) * sh
@@ -253,6 +309,65 @@ def piece(svg, white, seed, look, size=192, ss=4):
     al = small[..., 3:] / 255
     return img(np.dstack([np.where(al > 0, small[..., :3] / np.maximum(al, 1e-4), 0), small[..., 3:]]))
 
+# ---------- the ebony set: right halves of turned pieces, mirrored, drawn from the bottom up ----------
+RING = lambda y, r, h=1.75: f'M22.5 {y - h}H{22.5 + r - h}A{h} {h} 0 0 1 {22.5 + r - h} {y + h}H22.5'
+FOOT = ('M22.5 31.6H29.7C31.5 31.8 32.8 33.2 33.1 35.4H22.5', 'M22.5 35.4H33.4C34.7 35.4 35.6 36.3 35.6 37.5V38.6C35.6 39.6 35 40.2 34 40.2H22.5')
+STEM = ('half', 'M22.5 26H29C29.2 28.8 30.2 30.8 31.8 32.4V35H22.5')
+OWN = {
+    'pawn': [('half', 'M22.5 20.6H26.4C26.7 25.4 27.6 28.8 29.6 32.4V35H22.5'), ('foot', .86), ('half', RING(20.4, 6.6)), ('half', 'M22.5 8.4A5.9 5.9 0 0 1 26.6 18.6H22.5')],
+    'rook': [('half', 'M22.5 14H29.2C29.3 21 30 27 31.6 32H22.5'), ('foot', 1), ('half', RING(17.6, 8.4, 1.5)), ('half', 'M22.5 6.4H25.2V10.4H28.7V6.4H33.1C33.6 6.4 33.9 6.7 33.9 7.2V12.4C33.9 14.6 32.4 16.2 30.2 16.2H22.5')],
+    'bishop': [('half', 'M22.5 26H27C27.2 28.6 28.6 30.6 31 32.4V35H22.5'), ('foot', .96), ('half', 'M22.5 7.4C27.6 11 31.4 15.6 31.2 20.6C31.1 23.4 29.6 25.6 27.6 26.8H22.5'), ('half', RING(27.2, 7.6, 1.6)), ('half', 'M22.5 3.6A2.5 2.5 0 0 1 22.5 8.6'),
+               ('line', 'M27.9 12.6C26.4 13.2 24.2 15.6 23.6 19.4')],
+    'queen': [STEM, ('foot', 1.04), ('half', 'M22.5 9.4L25.9 19.2C26.1 19.8 26.8 19.8 27.1 19.3L31.6 10.6L31.9 19.6C31.9 20.3 32.6 20.6 33.1 20.1L39.2 13.8C37.6 19.6 35 24.4 32.2 27.6H22.5'), ('half', RING(27.8, 10.2, 1.6)),
+              *(('ball', b) for b in ((22.5, 7.6, 2.3), (31.9, 9, 2.2), (13.1, 9, 2.2), (39.6, 12.6, 2.1), (5.4, 12.6, 2.1)))],
+    'king': [STEM, ('foot', 1.04), ('half', 'M22.5 2.8H24.7L24 5.9L27.1 5.2V9.6L24 8.9L24.8 13.4H22.5'), ('half', 'M22.5 14.6C24.6 11.9 28.4 10.6 32.2 11.4C36.8 12.4 39 16.2 37.8 20C36.8 23.2 34.2 25.6 32.4 27.6H22.5'), ('half', RING(27.8, 10.2, 1.6)),
+             ('line', 'M22.5 14.8V26'), ('line', 'M31.2 15.2C33.6 15.6 34.5 17.4 33.8 19.2C33.2 20.8 31.8 22.2 30.6 23.4'), ('line', 'M13.8 15.2C11.4 15.6 10.5 17.4 11.2 19.2C11.8 20.8 13.2 22.2 14.4 23.4')],
+    'knight': [('part', 'M20.6 4.4C21.6 5.3 22.4 6.2 23 7.2C31 8.6 36 15.4 35.6 24.4C35.4 28.4 34.2 31.4 33.4 35H12.6C12.4 29.6 15 26.6 18.4 24.2C19.4 23.5 20.2 22.8 20.6 21.9C18.6 23 16.6 23.2 14.8 23.8C13.4 24.3 12.8 26.6 10.9 27.1C8.6 27.6 6.2 25.8 6 23.4'
+                        'C5.8 21.2 7.6 19.6 8.8 17.4C10 15.2 10.4 12.4 13.2 10.2C14.2 9.4 15.6 8.8 16.6 8.4C16.4 7 16.6 5.8 17 4.8C18 5.4 18.9 6.1 19.6 6.9C19.8 6 20.1 5.2 20.6 4.4Z'), ('foot', 1),
+               ('line', 'M23.4 10.6C28.6 12.6 31.4 17.4 31 24.4C30.9 26.6 30.4 28.6 29.8 30.6'), ('line', 'M9 25.4C10 25.3 10.9 24.8 11.5 24'),
+               ('dot', 'M13.6 14.9C14.6 13.7 16 13.4 17.2 13.9C16.6 15.3 15 15.9 13.6 14.9Z'), ('dot', 'M8.2 22.6C8.6 21.9 9.4 21.8 9.8 22.2C9.6 23 8.8 23.3 8.2 22.6Z')],
+}
+
+def turned(kind, white, seed, size=192, ss=4):
+    n = size * ss; k = n / 45
+    arr = lambda im: np.asarray(im, 'float32') / 255
+    soft = lambda a, r: arr(Image.fromarray((a * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r * k)))
+    edge, solid, light = np.zeros((n, n), 'float32'), np.zeros((n, n), 'float32'), np.ones((n, n), 'float32')
+    def fill(pts):
+        im = Image.new('L', (n, n), 0); ImageDraw.Draw(im).polygon([(x * k, y * k) for x, y in pts], fill=255)
+        return arr(im)
+    def pen(pts, width):
+        im = Image.new('L', (n, n), 0); d = ImageDraw.Draw(im); w = round(width * k); pts = [(x * k, y * k) for x, y in pts]
+        d.line(pts, fill=255, width=w, joint='curve')
+        for x, y in pts: d.ellipse((x - w / 2 + .5, y - w / 2 + .5, x + w / 2 - .5, y + w / 2 - .5), fill=255)
+        return arr(im)
+    def part(pts):                                                                  # lies in front of the parts before it
+        nonlocal edge, solid, light
+        m, rim = fill(pts), pen(pts + pts[:1], 1.25)
+        push = lambda dx, dy: np.roll(m, (round(dy * k), round(dx * k)), (0, 1))
+        dark, lit = soft(m * (1 - push(-2.5, -.9)), .28), soft(m * (1 - push(1.5, 1.3)), .3)
+        light = light * (1 - m) + m * (1 - (.27 if white else .30) * dark + (.05 if white else .32) * lit)
+        edge, solid = np.maximum(edge * (1 - m), rim), np.maximum(solid, np.maximum(m, rim))
+    def both(d, wide=1):
+        half = [(22.5 + (x - 22.5) * wide, y) for x, y in flatten(d)[0]]
+        return half + [(45 - x, y) for x, y in half[::-1]]
+    for what, d in OWN[kind]:
+        if what == 'foot':
+            for f in FOOT: part(both(f, d))
+        elif what == 'half': part(both(d))
+        elif what == 'part': part(flatten(d)[0])
+        elif what == 'ball': part([(d[0] + d[2] * math.cos(a / 20 * math.pi), d[1] + d[2] * math.sin(a / 20 * math.pi)) for a in range(40)])
+        elif what == 'dot': edge = np.maximum(edge, fill(flatten(d)[0]))
+        else: edge = np.maximum(edge, pen(flatten(d)[0], 1.5 if kind == 'bishop' else 1.05))
+    tex = wood(n, n, seed, px=n / 1.6, **(CREAM if white else EBONY)) * light[..., None]
+    e = edge[..., None] * .96
+    return finish(tex * (1 - e) + np.array((26, 17, 10) if white else (13, 9, 7), 'float32') * e, solid, n, k, size)
+
+def ebony():
+    (OUT / 'ebony').mkdir(parents=True, exist_ok=True)
+    for i, role in enumerate(OWN):
+        for white in (True, False): turned(role, white, 40 + i).save(OUT / 'ebony' / f"{'w' if white else 'b'}{'n' if role == 'knight' else role[0]}.webp", quality=88, method=6)
+
 def pieces(name):
     (OUT / name).mkdir(parents=True, exist_ok=True)
     css = (HERE / 'cburnett.css').read_text(encoding='utf-8')
@@ -261,9 +376,10 @@ def pieces(name):
 
 one = lambda stuff, kind: lambda seed, c=134: stuff(c, c, seed, **kind)
 JOBS = {
-    'wood': lambda: pieces('wood'), 'ink': lambda: pieces('ink'), 'marble': lambda: pieces('marble'),
+    'wood': lambda: pieces('wood'), 'ink': lambda: pieces('ink'), 'marble': lambda: pieces('marble'), 'ebony': ebony,
     'board-wood': lambda: board('wood', one(wood, MAPLE), one(wood, WALNUT), lambda h, w, s: wood(h, w, s, **FRAME), ((40, 22, 13), (214, 178, 124))),
     'board-marble': lambda: board('marble', one(marble, WHITE), one(marble, GREY), lambda h, w, s: marble(h, w, s, **VERDE), ((14, 28, 23), (196, 200, 190))),
+    'board-walnut': lambda: plain('walnut', TAN, NUT), 'back-table': table,
     'board-mat': mat, 'back-green': lambda: cloth('green', (41, 66, 54)), 'back-blue': lambda: cloth('blue', (43, 53, 68)), 'back-linen': linen,
 }
 

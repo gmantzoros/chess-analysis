@@ -421,9 +421,9 @@ $('file').onchange = async e => { const f = e.target.files[0]; if (f) read(await
 
 // ---------- how it looks and sounds ----------
 const THEMES = { // the first of each is what a new visitor gets
-  pieces: ['Κομμάτια', { wood: 'Ξύλινα', ink: 'Κλασικά', marble: 'Μαρμάρινα' }],
-  board: ['Σκακιέρα', { wood: 'Ξύλινη', mat: 'Τουρνουά', marble: 'Μαρμάρινη' }],
-  back: ['Φόντο', { green: 'Πράσινη τσόχα', blue: 'Μπλε τσόχα', linen: 'Λινό' }],
+  pieces: ['Κομμάτια', { wood: 'Ξύλινα', ink: 'Κλασικά', marble: 'Μαρμάρινα', ebony: 'Έβενος' }],
+  board: ['Σκακιέρα', { wood: 'Ξύλινη', mat: 'Τουρνουά', marble: 'Μαρμάρινη', walnut: 'Καρυδιά' }],
+  back: ['Φόντο', { green: 'Πράσινη τσόχα', blue: 'Μπλε τσόχα', linen: 'Λινό', table: 'Τραπέζι' }],
   sound: ['Ήχος', { deep: 'Βαθύς χτύπος', sharp: 'Κοφτός χτύπος', off: 'Χωρίς ήχο' }],
 };
 const wish = store('theme'), theme = Object.fromEntries(Object.entries(THEMES).map(([k, [, kinds]]) => [k, kinds[wish?.[k]] ? wish[k] : Object.keys(kinds)[0]]));

@@ -7,7 +7,7 @@
 - Παίξε από την αρχή, βάλε PGN ή FEN, ή φέρε τις παρτίδες σου από chess.com και Lichess.
 - Για κάθε παρτίδα: οι κρίσιμες στιγμές, ο λόγος, και οι συνέχειες που παίζονται πάνω στη σκακιέρα.
 - 3.865 ανοίγματα με ονόματα, στατιστικά από παρτίδες μετρ και τη βασική ιδέα για τα κυριότερα.
-- Τρεις όψεις για τα κομμάτια, τη σκακιέρα και το φόντο, και ήχος στις κινήσεις (κουμπί με το γρανάζι).
+- Τέσσερις όψεις για τα κομμάτια, τη σκακιέρα και το φόντο, και ήχος στις κινήσεις (κουμπί με το γρανάζι).
 
 Η ανάλυση γίνεται στη συσκευή σου, χωρίς server και χωρίς λογαριασμό. Από το δίκτυο έρχονται μόνο οι παρτίδες που ζητάς (chess.com, Lichess) και τα στατιστικά ανοιγμάτων (Lichess).
 
@@ -37,4 +37,4 @@ Known limits: side lines inside an imported PGN are skipped, and for small posit
 
 ## Licenses
 
-GPL-3.0, because Stockfish and chessground are. Also inside: [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause), the cburnett pieces (GPL-2.0+, redrawn in wood, black and white, and marble), opening names from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0), test positions from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0), and knocks cut from three recordings on Freesound, all CC0: [chess pieces on a board](https://freesound.org/people/JJTaynos/sounds/733927/) by JJTaynos, [chess pieces dropped on a board](https://freesound.org/people/IENBA/sounds/755250/) by IENBA, [a piece placed on a wooden board](https://freesound.org/people/el_boss/sounds/546119/) by el_boss.
+GPL-3.0, because Stockfish and chessground are. Also inside: [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause), the cburnett pieces (GPL-2.0+, redrawn in wood, black and white, and marble; the ebony set has its own shapes, drawn by `tools/art.py`), opening names from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0), test positions from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0), and knocks cut from three recordings on Freesound, all CC0: [chess pieces on a board](https://freesound.org/people/JJTaynos/sounds/733927/) by JJTaynos, [chess pieces dropped on a board](https://freesound.org/people/IENBA/sounds/755250/) by IENBA, [a piece placed on a wooden board](https://freesound.org/people/el_boss/sounds/546119/) by el_boss.
