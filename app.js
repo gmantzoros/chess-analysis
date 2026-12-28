@@ -5,6 +5,7 @@ import { makeEngine } from './engine.js';
 import { makeBoard } from './board.js';
 import * as book from './openings.js';
 import { chesscom, lichess, readPgn, splitPgn, readFen } from './sources.js';
+import { tap, wake } from './sound.js';
 
 // ---------- helpers ----------
 const $ = id => document.getElementById(id);
@@ -46,8 +47,9 @@ function open({ tags = {}, start = START, moves = [], kids, path, me = null, she
 }
 const wayBack = () => before && before.game !== game && h('p', null, link('Πίσω στην προηγούμενη παρτίδα', () => { ({ game, node } = before); tree++; settle(); turn('game'); }));
 function settle() { board.flip(game.me === 'b'); go(node); scan(); }
-function go(n) { halt(); node = n; line = null; place(); }
-function preview(l, i) { line = { ...l, i }; place(); }
+function go(n) { halt(); if (n.move && n.fen !== shown() && !trail(node).includes(n)) hear(n.move); node = n; line = null; place(); } // no sound on the way back
+function preview(l, i) { if (i > (line?.id === l.id ? line.i : -1)) hear(l.steps[i]); line = { ...l, i }; place(); }
+const hear = m => loud && tap(!!m.captured);
 function place() { // something else is on the board
   const fen = shown(), c = new Chess(fen), m = line ? line.steps[line.i] : node.move, dests = new Map();
   for (const x of c.moves({ verbose: true })) dests.set(x.from, [...(dests.get(x.from) ?? []), x.to]);
@@ -72,7 +74,7 @@ let timer;
 const halt = () => { clearInterval(timer); timer = null; };
 function run(l) { // plays a line on the board, one move at a time
   if (timer && line?.id === l.id) return halt();
-  halt();
+  halt(); line = null;
   let i = l.base === node ? 0 : -1;
   preview(l, i);
   timer = setInterval(() => (++i < l.steps.length ? preview(l, i) : halt()), 1200);
@@ -409,7 +411,10 @@ $('paste').onsubmit = e => { e.preventDefault(); read($('text').value); };
 $('file').onchange = async e => { const f = e.target.files[0]; if (f) read(await f.text()); e.target.value = ''; };
 
 // ---------- buttons and keys ----------
-let tab = 'game', flipped = false;
+let tab = 'game', flipped = false, loud = store('sound') ?? true;
+const bell = () => { document.querySelector('[data-do=sound]').ariaPressed = String(loud); };
+bell();
+for (const e of ['mousedown', 'touchend', 'keydown']) addEventListener(e, () => loud && wake(), true); // a tap on the board plays its move before the finger lifts, so the tap before it has to wake the sound
 function turn(t) { // to another part of the sheet
   tab = t;
   document.querySelectorAll('[data-tab]').forEach(b => { b.ariaPressed = String(b.dataset.tab === t); });
@@ -422,6 +427,7 @@ const DO = {
   first: () => go(game.root), back: () => step(-1), next: () => step(1), last: () => { let n = node; while (n.kids[0]) n = n.kids[0]; go(n); },
   flip: () => { flipped = !flipped; board.flip(flipped); draw(); }, slip: () => (line ? go(node) : nextSlip() && go(nextSlip())),
   empty: () => { open({}); turn('game'); },
+  sound: () => { store('sound', loud = !loud); bell(); if (loud) tap(false); },
 };
 $('tabs').onclick = e => e.target.dataset.tab && turn(e.target.dataset.tab);
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b) DO[b.dataset.do](); });

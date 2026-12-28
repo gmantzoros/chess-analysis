@@ -81,6 +81,7 @@ square.move-dest:hover { background: #2f7d4a73; }
 .keys button:disabled { opacity: .35; cursor: default; background: none; }
 .keys svg { width: 24px; height: 24px; fill: currentColor; stroke: currentColor; stroke-width: 1.600; stroke-linejoin: round; stroke-linecap: round; }
 .keys .thin { fill: none; }
+.keys [aria-pressed=true] .off, .keys [aria-pressed=false] .on { display: none; }
 .keys .word { padding: 0 14px; margin-left: 10px; white-space: nowrap; }
 
 /* ---------- score sheet ---------- */
@@ -197,8 +198,8 @@ button.stat:hover { background: #eaf1ea; }
   .bar.black b { left: auto; right: 6px; }
   .bar.flip, .bar.flip b { rotate: none; }
   .keys { height: 44px; gap: 0; }
-  .keys button { min-width: 43px; }
-  .keys .word { padding: 0 6px; margin-left: 4px; font-size: 16px; }
+  .keys button { min-width: 38px; }
+  .keys .word { padding: 0 6px; margin-left: 4px; font-size: 16px; line-height: 1.15; white-space: normal; }
   .sheet { height: auto; min-height: 60dvh; margin: 2px -4px 0; }
   .sheet header { padding: 2px 14px 0; gap: 0 10px; }
   h1 { font-size: 17px; }

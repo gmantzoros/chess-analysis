@@ -20,6 +20,7 @@ Plain JavaScript modules, no build step. The engine decides, the words only desc
 | `explain.js` | Follows the engine's lines and checks the board for the reason: what is lost, which tactic, what the move left unguarded. Returns facts, never sentences. |
 | `words.js` | Facts to short Greek sentences. **To change the wording, edit only this file.** |
 | `board.js` | The board ([chessground](https://github.com/lichess-org/chessground)) and the arrows, drawn from the same facts. |
+| `sound.js` | The knock of a move and of a capture, computed from the tones of a wooden board (no recordings). |
 | `openings.js`, `openings.json` | Opening names, Greek names, ideas, and the masters statistics from Lichess. |
 | `sources.js` | Games from chess.com and Lichess, PGN and FEN. |
 | `app.js` | The page. |
