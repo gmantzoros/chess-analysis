@@ -37,6 +37,7 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 .board { position: relative; width: var(--board); height: var(--board); background: var(--face) center/100% 100%; border-radius: 3px; box-shadow: var(--lift); touch-action: manipulation; }
 .board > .cg, .board > .marks { position: absolute; inset: 5.3333%; width: 89.3333%; height: 89.3333%; }
 .board > .marks { pointer-events: none; z-index: 5; overflow: visible; }
+.cg cg-container { width: 100% !important; height: 100% !important; } /* chessground rounds its own size down to whole screen pixels: the pieces would drift off the drawn squares */
 .cg cg-board { background: none; }
 .files, .ranks { position: absolute; display: flex; color: var(--rim); font-size: calc(var(--board) * .0215); line-height: 1; text-shadow: 0 1px 1px #0009; pointer-events: none; }
 [data-board=mat] :is(.files, .ranks) { text-shadow: none; font-weight: 700; }
