@@ -649,11 +649,11 @@ export async function explainPosition({ value }, fen, best) {
   const up = x.v >= 1 && (size ? x.v + then >= 1 : !after), down = x.v <= -1 && (size > 0 || !after), who = size || down ? L : up ? E : null, en = who && opp(who); // whose good points to look for: in an even position, those of the side with less material
   const has = who === L ? x.v : -x.v, more1 = who === L ? then : -then, rest = s.slice(n, out.key + 1); // what this side has more of now, and what it still wins
   let won = who && more1 >= 1 && (size > 1 || has <= -1) && (has + more1) * 100 <= a * 1.25 + 60 ? haul(rest, who) : null;
-  if (won?.pawn && gift(arrival(rest, won.i))) won = null;
+  if (won && (won.won.length + won.lost.length >= (up ? 3 : 4) || (won.pawn && gift(arrival(rest, won.i))))) won = null; // too much to name in one sentence, or a pawn that is given on purpose
   if (size && up) o.how.push(['ahead', { c: L, ...x, after }]);
   if (!size && (up || down)) o.how.push(['imbalance', up ? { c: L, ...x, after } : { c: E, won: x.lost, lost: x.won, after }]);
   if (size && down && !(won && has + more1 >= 0)) o.but = ['imbalance', { c: E, won: x.lost, lost: x.won, after }];
-  if (won && won.won.length + won.lost.length < (up ? 3 : 4)) { o.how.push(['drops', { ...won, c: en, by: who, same: !size, pawn: here(won.pawn) === won.pawn ? won.pawn : null }]); o.line = s.slice(0, out.key + 1); }
+  if (won) { o.how.push(['drops', { ...won, c: en, by: who, same: !size, pawn: here(won.pawn) === won.pawn ? won.pawn : null }]); o.line = s.slice(0, out.key + 1); }
   const told = o.how.length + !!o.but, base = !who || told > 1 || (size && ((up ? x.v : 0) + (won ? more1 : 0)) * 200 >= a) ? null : await value(at);
   if (base == null) return o;
 

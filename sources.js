@@ -10,35 +10,40 @@ async function get(url, opt) {
   return r;
 }
 
-// Both return { games: [{ white, black, we, be, result, date, speed, pgn }], more } newest first; more() gives the next page, or is null
-export async function chesscom(user) {
+// Both return { next, done }: next() gives the next older games, newest first: [{ id, white, black, we, be, result, how, date, speed, pgn }]; how = how it ended
+export async function chesscom(user) { // a month at a time
   const { archives } = await (await get(`https://api.chess.com/pub/player/${encodeURIComponent(user.toLowerCase())}/games/archives`)).json();
-  let left = [];
-  const page = async () => {
-    while (left.length < 25 && archives.length) {
+  const how = { checkmated: 'mate', resigned: 'resign', timeout: 'time', abandoned: 'left', agreed: 'agreed', repetition: 'repeat', stalemate: 'stalemate', insufficient: 'material', timevsinsufficient: 'material', '50move': 'fifty' };
+  return {
+    get done() { return !archives.length; },
+    async next() {
+      if (!archives.length) return [];
       const { games } = await (await get(archives.at(-1))).json();
       archives.pop(); // only now: after a failed request the same month is asked for again
-      left.push(...games.filter(g => g.rules === 'chess' && g.pgn).reverse());
-    }
-    const games = left.splice(0, 25).map(g => ({
-      white: g.white.username, black: g.black.username, we: g.white.rating, be: g.black.rating, speed: g.time_class, date: g.end_time * 1000, pgn: g.pgn,
-      result: g.white.result === 'win' ? '1-0' : g.black.result === 'win' ? '0-1' : '½-½',
-    }));
-    return { games, more: left.length || archives.length ? page : null };
+      return games.filter(g => g.rules === 'chess' && g.pgn).reverse().map(g => ({
+        id: g.uuid, white: g.white.username, black: g.black.username, we: g.white.rating, be: g.black.rating, speed: g.time_class, date: g.end_time * 1000, pgn: g.pgn.replace(/\{[^}]*\} ?/g, ''), // without the clock times it is a third as long, and a long search keeps thousands of games
+        result: g.white.result === 'win' ? '1-0' : g.black.result === 'win' ? '0-1' : '½-½', how: how[g.white.result === 'win' ? g.black.result : g.white.result],
+      }));
+    },
   };
-  return page();
 }
 
-export async function lichess(user, until) {
-  const q = new URLSearchParams({ max: 25, pgnInJson: true, clocks: false, evals: false, perfType: 'ultraBullet,bullet,blitz,rapid,classical,correspondence', ...(until && { until }) });
-  const text = await (await get(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?${q}`, { headers: { Accept: 'application/x-ndjson' } })).text();
-  const rows = text.trim().split('\n').filter(Boolean).map(l => JSON.parse(l)), name = p => p.user?.name ?? (p.aiLevel ? `Stockfish ${p.aiLevel}` : 'Ανώνυμος');
+let turn = Promise.resolve(); // Lichess wants one request at a time
+export function lichess(user, vs) { // 25 at a time; vs = only games against this player. Lichess ignores a name it does not know, so the caller still has to check
+  const how = { mate: 'mate', resign: 'resign', outoftime: 'time', timeout: 'left', stalemate: 'stalemate' }, name = p => p.user?.name ?? (p.aiLevel ? `Stockfish ${p.aiLevel}` : 'Ανώνυμος');
+  let until, done = false;
   return {
-    games: rows.filter(g => g.pgn).map(g => ({
-      white: name(g.players.white), black: name(g.players.black), we: g.players.white.rating, be: g.players.black.rating, speed: g.speed, date: g.createdAt, pgn: g.pgn,
-      result: g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½-½',
-    })),
-    more: rows.length === 25 ? () => lichess(user, rows.at(-1).createdAt - 1) : null,
+    get done() { return done; },
+    async next() {
+      const q = new URLSearchParams({ max: 25, pgnInJson: true, clocks: false, evals: false, perfType: 'ultraBullet,bullet,blitz,rapid,classical,correspondence', ...(vs && { vs }), ...(until && { until }) });
+      const text = await (turn = turn.catch(() => {}).then(() => get(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?${q}`, { headers: { Accept: 'application/x-ndjson' } })).then(r => r.text()));
+      const rows = text.trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
+      done = rows.length < 25; until = rows.at(-1)?.createdAt - 1;
+      return rows.filter(g => g.pgn).map(g => ({
+        id: g.id, white: name(g.players.white), black: name(g.players.black), we: g.players.white.rating, be: g.players.black.rating, speed: g.speed, date: g.createdAt, pgn: g.pgn,
+        result: g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½-½', how: how[g.status],
+      }));
+    },
   };
 }
 

@@ -75,8 +75,8 @@ const SAY = {
   threatens: f => `έρχεται ${mv(f.by)} με απειλή ${mv(f.next)}. ${up(raw(f.say))}`,
   chased: ({ p, by }) => `${the(by)} διώχνει ${atA(p)}, και χάνεται χρόνος`,
   couldChase: ({ p }) => `διώχνει ${atA(p)} και κερδίζει χρόνο`,
-  notAll: () => 'η διαφορά είναι μεγαλύτερη από το υλικό',
-  noForce: f => (f.size > 2 ? 'δεν βρέθηκε απλός λόγος· δες τις δύο συνέχειες' : f.size > 1 ? 'η θέση χειροτερεύει, χωρίς να χάνεται κάτι άμεσα' : 'μικρή διαφορά, δεν χάνεται κάτι άμεσα'),
+  notAll: f => (f.listed ? 'κι όχι μόνο' : 'η διαφορά είναι μεγαλύτερη από το υλικό'), // f.listed = in a list of mistakes, where there is no room
+  noForce: f => (f.size > 2 ? `δεν βρέθηκε απλός λόγος${f.listed ? '' : '· δες τις δύο συνέχειες'}` : f.size > 1 ? 'η θέση χειροτερεύει, χωρίς να χάνεται κάτι άμεσα' : 'μικρή διαφορά, δεν χάνεται κάτι άμεσα'),
   answer: f => `η απάντηση ${mv(f.by)} ${raw(f.does)}`,
   runs: (f, me) => `το ${f.free ? 'ελεύθερο ' : ''}πιόνι${of(f, me)} στο ${f.sq} ${f.free ? '' : 'γίνεται ελεύθερο και '}φτάνει ως το ${f.to}`,
   // drawbacks of a quiet move
@@ -154,3 +154,26 @@ export const state = p => {
   if (p.how[0][0] === 'now') return [head, ` ${f[0]}.`];
   return [head, `: ${p.size ? and(f) : f.join(', αλλά ')}${p.but ? `, παρότι ${raw(p.but)}` : ''}.`];
 };
+
+// How a whole game went (recap.js), told to the player: "Κέρδιζες ως το 24. Qd2??"  f.mine = the player won it, or had the win in a draw; f.at, f.by, f.nag = the move that decided it
+const that = (f, theirs) => `το ${f.at} ${mv(f.by)}${f.nag}${theirs ? ' του αντιπάλου' : ''}`;
+const TALE = {
+  turn: f => { // the loser's mistake; f.was, f.had = how the loser stood just before it, and whether the loser was winning at some point
+    const m = that(f, f.mine), you = f.mine ? 'έχανες' : 'κέρδιζες', stood = `ήσουν ${(f.was === 'ahead') === f.mine ? 'χειρότερα' : 'καλύτερα'}`;
+    if (f.had) return f.was === 'ahead' ? `${you} ως ${m}` : `${you} κάποια στιγμή, αλλά η παρτίδα κρίθηκε σ${m}`;
+    return f.was === 'even' ? `ισορροπία ως ${m}` : f.was === 'ahead' ? `${stood} ως ${m}` : `${stood}, και ${m} έκρινε την παρτίδα`;
+  },
+  slowly: f => (f.mine ? (f.had ? 'έχανες, αλλά γύρισες την παρτίδα σιγά σιγά' : 'πήρες το πάνω χέρι σιγά σιγά') : f.had ? 'κέρδιζες, αλλά η παρτίδα γύρισε σιγά σιγά' : 'ο αντίπαλος πήρε το πάνω χέρι σιγά σιγά'),
+  offBoard: f => {
+    if (f.draw) return `ισοπαλία, ενώ ${f.mine ? 'κέρδιζες' : 'έχανες'}`;
+    const theirs = f.mine && { resign: 'παραιτήθηκε', left: 'εγκατέλειψε' }[f.how];
+    if (theirs) return `ο αντίπαλος ${theirs}, ενώ ${f.lead ? 'κέρδιζε' : 'η θέση του δεν ήταν χαμένη'}`;
+    if (f.mine) return `κέρδισες${f.how === 'time' ? ' στον χρόνο' : ''}, ενώ ${f.lead ? 'έχανες' : 'η θέση δεν ήταν κερδισμένη'}`;
+    return `${{ time: 'έχασες στον χρόνο', resign: 'παραιτήθηκες', left: 'εγκατέλειψες' }[f.how] ?? 'έχασες'}, ενώ ${f.lead ? 'κέρδιζες' : 'η θέση δεν ήταν χαμένη'}`;
+  },
+  level: () => 'ισορροπία ως το τέλος',
+  both: () => 'και οι δύο είχατε κερδισμένη θέση',
+  slipped: f => `${f.mine ? 'κέρδιζες' : 'έχανες'} ${f.i ? `ως ${that(f, !f.mine)}` : 'κάποια στιγμή'}, και βγήκε ισοπαλία`,
+};
+export const tale = ([k, f]) => up(TALE[k](f)).replace(/([^?])$/, '$1.');
+export const ENDING = { mate: 'ματ', resign: 'παραίτηση', time: 'τέλος χρόνου', left: 'εγκατάλειψη', agreed: 'συμφωνία', repeat: 'επανάληψη θέσης', stalemate: 'πατ', material: 'ανεπαρκές υλικό', fifty: 'κανόνας των 50 κινήσεων' };

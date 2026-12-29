@@ -84,7 +84,7 @@ const KIND = { Defense: 'Άμυνα', Variation: 'Βαριάντα', Attack: 'Ε
 const part = p => PART[p] ?? FAMILY[p] ?? (p.startsWith('with ') ? 'με ' + part(p.slice(5)) : null) ?? p.replace(/^(.+) (Accepted|Declined)$/, (_, a, b) => `${part(a)}, ${PART[b]}`).replace(/^([^,]+) (\w+)$/, (all, a, b) => (KIND[b] ? `${KIND[b]} ${a}` : all));
 export const greek = name => name.split(': ').map(p => p.split(', ').map(part).join(', ')).join(': ');
 
-const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 let all;
 export const load = () => (all ??= (async () => { // -> { at(fen), idea(fens), next(fen), search(text), main }
   const r = await fetch(new URL('./openings.json', import.meta.url));

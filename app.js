@@ -1,6 +1,7 @@
 // The page: the game as a tree of positions, the engines, and the score sheet. Every number and every best move on it comes from Stockfish.
 import { Chess, explainMove, explainPosition, extra, grade, winPct, walk } from './explain.js';
-import { say, join, costs, state, GRADE } from './words.js';
+import { accuracy, course } from './recap.js';
+import { say, join, costs, state, tale, GRADE, ENDING } from './words.js';
 import { makeEngine } from './engine.js';
 import { makeBoard } from './board.js';
 import * as book from './openings.js';
@@ -34,13 +35,13 @@ const mainline = () => { const a = [game.root]; while (a.at(-1).kids.length) a.p
 const shown = () => (line ? (line.i < 0 ? line.steps[0].before : line.steps[line.i].after) : node.fen);
 const no = n => n.move.before.split(' ')[5] + (n.move.color === 'w' ? '.' : '…');
 
-function open({ tags = {}, start = START, moves = [], kids, path, me = null, shelf = false }) { // shelf = an opening from the list, shown from its last move
+function open({ tags = {}, start = START, moves = [], kids, path, me = null, shelf = false, from }) { // shelf = an opening from the list, shown from its last move; from = the listed game it is
   if (game?.root.kids.length && !game.shelf) before = { game, node };
   const root = make(null, null, start), c = new Chess(start), grow = (n, list) => list.forEach(([s, k]) => grow(add(n, new Chess(n.fen).move(s)), k));
   let n = root;
   for (const s of moves) n = add(n, c.move(s));
   if (kids) grow(root, kids);
-  game = { root, tags, me, shelf, side: me };
+  game = { root, tags, me, shelf, side: me, from, size: moves.length };
   node = shelf ? n : (path ?? []).reduce((x, i) => x.kids[i] ?? x, root);
   tree++;
   settle();
@@ -123,12 +124,12 @@ function judge(n) { // what a move cost, in points of winning chances of the pla
 }
 
 // ---------- engines: one follows the board, the others explain and go through the game ----------
-const weak = (navigator.hardwareConcurrency ?? 4) < 6 || (navigator.deviceMemory ?? 8) < 4;
+const cores = navigator.hardwareConcurrency ?? 4, weak = cores < 6 || (navigator.deviceMemory ?? 8) < 4;
 const LIVE = weak ? 2e6 : 4e6, FIRST = 2e5, SECOND = 6e5, THIRD = LIVE / 2.6; // positions to search: on the board, first pass over a game, second look at the mistakes, and a third
 // where a real mistake still has no clear reason (THIRD stays just below what the three lines on the board get each, so those replace it)
 const live = makeEngine(), idle = [], tasks = [];
 let trouble = null, effort = 0, visit = new AbortController(), pass = new AbortController(), progress = null;
-live.then(async () => { for (let i = weak ? 1 : 2; i; i--) { idle.push(await makeEngine()); pump(); } }).catch(err => fail(err));
+live.then(async () => { for (let i = weak ? 1 : Math.max(2, Math.min(4, Math.floor(cores / 3))); i; i--) { idle.push(await makeEngine()); pump(); } }).catch(err => fail(err));
 const ask = (rank, signal, fn) => new Promise((ok, no) => { tasks.push({ rank, signal, fn, ok, no }); pump(); }); // lowest rank first
 function pump() {
   while (idle.length && tasks.length) {
@@ -185,6 +186,7 @@ async function scan() { // go through the whole game, then look longer at the mo
       await reason(e, n, signal);
     }).then(() => { q.done++; paint(); })));
     progress = null; paint(); save();
+    if (game.from) keepNote(game.from, account(mainline().slice(0, game.size + 1), game.from)); // the list says the same as the game
   } catch (err) { if (!signal.aborted) fail(err); }
 }
 
@@ -285,6 +287,7 @@ const stateText = s => { const [head, tail] = state(s); return [h('b', null, hea
 
 function startView(s) {
   const on = mainline().slice(1);
+  if (!on.length && ended(game.root.fen) != null) return [h('h2', null, 'Η παρτίδα έχει τελειώσει'), h('p', { className: 'verdict' }, score(game.root.fen).text)];
   if (!on.length && game.root.fen !== START) return [
     h('h2', null, s ? state(s)[0] : 'Η θέση'), h('p', { className: s ? 'verdict' : 'verdict wait' }, s ? rich(up(state(s)[1].replace(/^[:,. ]+/, ''))) : 'Υπολογίζω…'), s?.line.length ? reasonRow('good', '', { id: 'now', base: node, steps: s.line, tone: 'good', marks: s.marks, point: 0 }) : null,
     h('p', { style: 'margin-top:14px' }, 'Παίξε μια κίνηση για να δεις γιατί είναι καλή ή κακή.')];
@@ -297,24 +300,31 @@ function startView(s) {
     h('h2', null, 'Κρίσιμες στιγμές'),
     h('div', { className: 'sides' }, ['w', 'b'].map(c => h('button', { ariaPressed: String(c === side), onclick: () => { game.side = c; paint(); } }, SIDE[c]))),
     progress && h('p', { className: 'wait', style: 'margin-top:8px' }, `${progress.why ? 'Εξηγώ' : 'Ψάχνω'} τα λάθη: ${progress.done} από ${progress.all}`),
-    list.length ? h('ul', null, list.map(n => { const j = judge(n), w = n.why?.kind !== 'good' && n.why; return h('li', null, h('button', { onclick: () => go(n) }, h('span', null, no(n), ' ', san(side, n.move.san), h('b', { className: `g${j.grade}` }, NAG[j.grade]), h('small', null, `${score(n.parent.fen).text} → ${score(n.fen).text}`)), h('span', null, w ? brief(w) : progress ? 'Υπολογίζω…' : 'Πάτησε για την εξήγηση.'))); })) : !progress && h('p', { style: 'margin-top:8px' }, 'Δεν βρέθηκε λάθος εδώ.')];
+    list.length ? h('ul', null, list.map(n => { const j = judge(n), w = n.why?.kind !== 'good' && n.why; return h('li', null, h('button', { onclick: () => go(n) }, h('span', null, no(n), ' ', san(side, n.move.san), h('b', { className: `g${j.grade}` }, NAG[j.grade]), h('small', null, `${score(n.parent.fen).text} → ${score(n.fen).text}`)), h('span', null, w ? rich(brief(w)) : progress ? 'Υπολογίζω…' : 'Πάτησε για την εξήγηση.'))); })) : !progress && h('p', { style: 'margin-top:8px' }, 'Δεν βρέθηκε λάθος εδώ.')];
 }
-const brief = w => { // a mistake in the list: what it costs, and what else goes wrong
-  const best = san(w.color, w.bestSan), [first, also] = [w.cost ?? w.how[0], w.also].map(f => f && say(f, w.color)), missed = w.kind === 'missed';
-  return [missed && !w.cost && ['Καλύτερα ', best, '. '], rich(first), also && (missed && w.cost && w.also[0] !== 'notAll' && !w.also[1].by ? [' Με ', best, ' ', rich(low(also))] : [' ', rich(also)])];
+const brief = w => { // a mistake in a list: what it costs, and what else goes wrong
+  const best = `\`${w.color}${w.bestSan}\``, [first, also] = [w.cost ?? w.how[0], w.also].map(f => f && say([f[0], { ...f[1], listed: true }], w.color)), missed = w.kind === 'missed';
+  return `${missed && !w.cost ? `Καλύτερα ${best}. ` : ''}${first}${!also ? '' : missed && w.cost && w.also[0] !== 'notAll' && !w.also[1].by ? ` Με ${best} ${low(also)}` : ` ${also}`}`;
 };
-const critical = c => mainline().slice(1).filter(n => n.move.color === c && judge(n)?.grade).sort((a, b) => judge(b).grade - judge(a).grade || judge(b).drop - judge(a).drop)
+const worse = (a, b) => judge(b).grade - judge(a).grade || judge(b).drop - judge(a).drop;
+const critical = c => mainline().slice(1).filter(n => n.move.color === c && judge(n)?.grade).sort(worse)
   .filter((n, i) => i < (judge(n).grade > 1 ? 6 : 3)).sort((a, b) => a.id - b.id); // the six worst mistakes of one side; small slips only when there are few mistakes
 const nextSlip = () => { const on = mainline(), i = on.findLastIndex(n => trail(node).includes(n)), list = game.side ? critical(game.side) : [...critical('w'), ...critical('b')]; return on.slice(i + 1).find(n => list.includes(n)); };
 
+function curve(box, win, bad) { // White's winning chances through a game, with a dot on every mistake
+  const N = win.length - 1;
+  box.innerHTML = `<svg viewBox="0 0 ${N} 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100${win.map((w, i) => `L${i} ${(100 - w).toFixed(1)}`).join('')}L${N} 100Z"/></svg><div class="half"></div>`;
+  box.append(...bad.map(i => h('i', { style: `left:${i / N * 100}%;top:${Math.min(94, Math.max(6, 100 - win[i]))}%` })));
+  return box;
+}
 function graphView() {
   const on = mainline(), N = on.length - 1, box = $('graph'), trailed = trail(node), at = on.findLastIndex(n => trailed.includes(n));
   box.hidden = N < 2;
   if (N < 2) return;
   const win = []; on.forEach((n, i) => win.push(score(n.fen)?.win ?? win[i - 1] ?? 50));
   if (!changed('graph', [win.map(Math.round), at, on.map(n => judge(n)?.grade)])) return;
-  box.innerHTML = `<svg viewBox="0 0 ${N} 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100${win.map((w, i) => `L${i} ${(100 - w).toFixed(1)}`).join('')}L${N} 100Z"/></svg><div class="half"></div>`;
-  box.append(...on.map((n, i) => judge(n)?.grade > 1 && h('i', { style: `left:${i / N * 100}%;top:${Math.min(94, Math.max(6, 100 - win[i]))}%` })).filter(Boolean), h('div', { className: 'at', style: `left:${at / N * 100}%` }));
+  curve(box, win, on.flatMap((n, i) => (judge(n)?.grade > 1 ? [i] : [])));
+  box.append(h('div', { className: 'at', style: `left:${at / N * 100}%` }));
 }
 $('graph').onpointermove = e => {
   const on = mainline(), r = $('graph').getBoundingClientRect(), i = Math.max(0, Math.min(on.length - 1, Math.round((e.clientX - r.left) / r.width * (on.length - 1)))), n = on[i], s = score(n.fen);
@@ -388,36 +398,159 @@ $('find').oninput = findView;
 // ---------- bringing games in ----------
 const user = store('user');
 if (user) { $('user').user.value = user.name; $('user').site.value = user.site; }
-const oops = err => $('games').replaceChildren(h('p', { className: 'bad' }, err.message));
-function listView(rows, more) {
-  const box = h('div', { className: 'list games' }), put = list => box.append(...list.map(g => {
-    const me = g.me, sign = me ? { '1-0': me === 'w' ? '1' : '0', '0-1': me === 'w' ? '0' : '1' }[g.result] ?? '½' : '';
-    return h('button', { onclick: () => { try { const p = readPgn(g.pgn); open({ ...p, tags: p.headers, me }); turn('game'); } catch (err) { oops(err); } } }, h('b', null, sign), h('span', null, me ? [img(me, 'K'), ' ', me === 'w' ? g.black : g.white] : `${g.white} – ${g.black}`, ' ', h('small', null, me ? (me === 'w' ? g.be : g.we) : g.result)), h('small', null, [g.speed, g.date && new Date(g.date).toLocaleDateString('el', { day: 'numeric', month: 'short', year: '2-digit' })].filter(Boolean).join(', ')));
-  }));
-  const next = (f, trouble) => f && h('p', null, trouble && h('span', { className: 'bad' }, trouble, ' '), link(trouble ? 'Δοκίμασε ξανά' : 'Περισσότερες παρτίδες', async e => { const p = e.target.parentNode; e.target.disabled = true; try { const r = await f(); put(r.games.map(whose)); p.replaceWith(next(r.more) ?? ''); } catch (err) { p.replaceWith(next(f, err.message)); } }));
-  put(rows);
-  $('games').replaceChildren(rows.length ? box : h('p', null, 'Δεν βρέθηκαν παρτίδες.'), next(more) ?? '');
+const tell = (text, how = 'bad') => $('news').replaceChildren(h('p', { className: how }, text));
+const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+const whose = (g, name) => ({ ...g, me: !name ? null : g.white.toLowerCase() === name.toLowerCase() ? 'w' : g.black.toLowerCase() === name.toLowerCase() ? 'b' : null }), typed = () => $('user').user.value.trim();
+const rival = g => (g.me === 'w' ? g.black : g.me === 'b' ? g.white : `${g.white} – ${g.black}`);
+
+let list = null, hunt = 0; // list = { name: whose games, games, feed: where older ones come from, search: the same for one opponent, against: what that found, want: how many to show, shown, stop }; hunt = the newest request
+function listGames(name, games, feed, search) {
+  list = { name, games: games.map(g => whose(g, name)), feed, search, against: {}, want: 25, shown: [], stop: new AbortController() };
+  $('rival').value = '';
+  fill();
 }
-const whose = g => ({ ...g, me: g.white.toLowerCase() === $('user').user.value.trim().toLowerCase() ? 'w' : g.black.toLowerCase() === $('user').user.value.trim().toLowerCase() ? 'b' : null });
+const clearList = () => { list?.stop.abort(); list = null; hunt++; $('games').replaceChildren(); $('seek').hidden = true; };
+const sought = () => book.plain($('rival').value.trim());
+const source = q => (q && list.search ? (list.against[q] ??= { only: q, games: [], feed: list.search(q) }) : list);
+function found() { // the games against the opponent that is searched for, or all of them
+  const q = sought(), more = list.against[q]?.games.filter(g => !list.games.some(x => x.id === g.id)) ?? [];
+  return q ? [...list.games, ...more].filter(g => book.plain(rival(g)).includes(q)) : list.games;
+}
+const older = (src, { name } = list) => (src.asking ??= src.feed.next().then(got => {
+  got = got.map(g => whose(g, name));
+  if (src.only && got.some(g => book.plain(rival(g)) !== src.only)) src.feed = { done: true }; // not a player's full name, so Lichess sent everything
+  else src.games.push(...got);
+}).finally(() => { src.asking = null; }));
+async function fill() { // show as many games as are wanted, asking for older ones until there are enough
+  const me = ++hunt, src = source(sought());
+  try {
+    while (found().length < list.want && !src.feed.done) { showList('busy'); await older(src); if (me !== hunt) return; }
+    showList();
+  } catch (err) { if (me === hunt) showList('failed', err.message); }
+}
+function showList(state, text) {
+  const q = sought(), rows = found(), { feed, games } = source(q), more = () => { list.want += 25; fill(); }, last = (games.at(-1) ?? rows.at(-1))?.date, since = last && new Date(last).toLocaleDateString('el', { month: 'numeric', year: 'numeric' }); // how far back the search has come
+  const count = [['1', 'νίκη', 'νίκες'], ['½', 'ισοπαλία', 'ισοπαλίες'], ['0', 'ήττα', 'ήττες']].map(([s, ...w]) => [rows.filter(g => sign(g) === s).length, ...w]).filter(([n]) => n);
+  list.shown = rows.slice(0, list.want); $('seek').hidden = !list.games.length;
+  $('news').replaceChildren(...(q && rows.length ? [h('p', null, h('b', null, many(rows.length, 'παρτίδα', 'παρτίδες')), !feed.done && since && ` από ${since}`, count.length > 0 && `: ${count.map(c => many(...c)).join(', ')}`)] : []));
+  $('games').replaceChildren(h('div', { className: 'cards' }, list.shown.map(card)), h('p', { className: 'more' },
+    state === 'busy' ? [h('span', { className: 'wait' }, q ? `Ψάχνω και στις παλιότερες${since ? `, ως ${since}` : ''}… ` : 'Φέρνω τις παρτίδες…'), q && link('Σταμάτα', () => { clearTimeout(typing); hunt++; showList(); })]
+      : state === 'failed' ? [h('span', { className: 'bad' }, text, ' '), link('Δοκίμασε ξανά', fill)]
+      : rows.length > list.want || (!feed.done && rows.length === list.want) ? link('Περισσότερες παρτίδες', more)
+      : !feed.done ? link('Ψάξε και στις παλιότερες', fill)
+      : [!rows.length && (q ? `Δεν βρέθηκε παρτίδα με «${$('rival').value.trim()}». ` : 'Δεν βρέθηκαν παρτίδες.'), q && list.search && !list.against[q].games.length && 'Για παλιότερες παρτίδες γράψε ολόκληρο το όνομα.']));
+  readOn();
+}
+let typing;
+$('rival').oninput = () => { // what is here already at once, older games when the typing stops
+  if (!list) return;
+  hunt++; list.want = 25; clearTimeout(typing);
+  const go = found().length < list.want && !source(sought()).feed.done;
+  showList(go && 'busy');
+  if (go) typing = setTimeout(fill, 600);
+};
+
+// ---------- a short account of every listed game ----------
+const [QUICK, DOUBT] = weak ? [12e3, 6] : [25e3, 4]; // positions per move for the first look; a move that seems to cost this many points gets FIRST, like in an open game
+const NOTES = 1; // raise it when the accounts change, so that the kept ones are made again
+const kept = store('notes'), notes = new Map(kept?.v === NOTES ? kept.of : []), noteId = g => g.id && `${g.id} ${g.me}`, noteOf = g => g.note ?? notes.get(noteId(g)); // the same game reads differently from the other side
+function keepNote(g, note) {
+  g.note = note; g.state = null;
+  if (g.id) { notes.delete(noteId(g)); notes.set(noteId(g), note); store('notes', { v: NOTES, of: [...notes].slice(-1000) }); }
+  if (g.el) card(g);
+}
+const RESULT = { '1-0': 'w', '0-1': 'b', '½-½': null, '1/2-1/2': null };
+const sign = g => (!g.me || !(g.result in RESULT) ? '' : RESULT[g.result] == null ? '½' : RESULT[g.result] === g.me ? '1' : '0');
+
+async function digest(g, rank, signal) { // go through a listed game without opening it: quickly, then longer where something seems wrong
+  await book.load().catch(() => {});
+  let p; try { p = readPgn(g.pgn); } catch (err) { g.broken = err.message; throw err; }
+  const c = new Chess(p.start), on = [make(null, null, p.start)];
+  for (const s of p.moves) on.push(make(on.at(-1), c.move(s)));
+  if (tiny(on)) return account(on, g);
+  const think = (n, nodes) => ended(n.fen) == null && !(known(n.fen)?.q >= nodes * .9) && ask(rank, signal, async e => keep(n.fen, await e.go(n.fen, { nodes, signal })));
+  await Promise.all(on.map(n => think(n, QUICK)));
+  await Promise.all(on.filter((n, i) => !on[i + 1] || judge(n)?.drop >= DOUBT || judge(on[i + 1])?.drop >= DOUBT).map(n => think(n, FIRST)));
+  if (events(on, g).story?.[0] === 'offBoard') await think(on.at(-1), SECOND); // "you resigned, but it was not lost" has to be certain
+  await Promise.all(events(on, g).worst.map(n => ask(rank, signal, e => reason(e, n, signal))));
+  return account(on, g);
+}
+const tiny = on => on.length < 3 || (on.length < 11 && ended(on.at(-1).fen) == null); // one side never moved, or given up within five moves: nothing to tell
+function events(on, g) { // where the game was decided, and the worst mistakes of the player
+  const win = on.map(n => score(n.fen).win), first = on[1].move.color, won = RESULT[g.result];
+  const story = g.me && won !== undefined ? course(win, g.me, won, g.how, first) : null, key = on[story?.[1].i];
+  const bad = on.filter(n => n.move && (!g.me || n.move.color === g.me) && judge(n)?.grade > 1).sort((a, b) => (b === key) - (a === key) || worse(a, b));
+  return { win, first, story, key, bad: bad.length, worst: bad.slice(0, 3).sort((a, b) => a.id - b.id) };
+}
+function account(on, g) { // what the list says about a game
+  const facts = { moves: Math.ceil((on.length - 1) / 2), name: on.map(n => bk?.at(n.fen)).findLast(Boolean)?.name, slips: [] };
+  if (tiny(on)) return facts;
+  const { win, first, story, key, bad, worst } = events(on, g);
+  return {
+    ...facts, win: win.map(Math.round), exact: accuracy(win, first), bad,
+    tale: story && [story[0], { ...story[1], ...(key && { at: no(key), by: { color: key.move.color, san: key.move.san }, nag: NAG[judge(key).grade] }) }],
+    slips: worst.map(n => ({ at: on.indexOf(n), no: no(n), color: n.move.color, san: n.move.san, grade: judge(n).grade, why: n.why ? brief(n.why) : '' })),
+  };
+}
+
+function card(g) { // a game in the list
+  const n = noteOf(g), me = g.me, mine = me && Object.assign(img(me, 'K'), { alt: SIDE[me], title: `Έπαιξες με τα ${me === 'w' ? 'Λευκά' : 'Μαύρα'}` }), elo = me === 'w' ? g.be : g.we, focus = g.el?.contains(document.activeElement), when = [g.speed, g.date && new Date(g.date).toLocaleDateString('el', { day: 'numeric', month: 'short', year: '2-digit' })].filter(Boolean).join(', ');
+  g.el ??= h('div', { className: 'card', onclick: e => enter(g, +(e.target.closest('[data-at]')?.dataset.at ?? 0)) });
+  g.el.replaceChildren(...[
+    h('button', { className: `head s${sign(g)}` }, me && h('b', null, mine, sign(g)), h('span', null, rival(g), ' ', h('small', null, me ? /^\d+$/.test(elo) && elo : g.result)), h('small', null, when)),
+    h('small', { className: 'facts' }, [n?.name, n && many(n.moves, 'κίνηση', 'κινήσεις'), ENDING[g.how]].filter(Boolean).join(' · ')),
+    n?.win && curve(h('div', { className: 'graph' }), n.win, n.slips.map(s => s.at)),
+    n?.win && h('p', null, n.tale && [rich(tale(n.tale)), h('br')], 'Ακρίβεια ', me ? [h('b', null, `${n.exact[me]}%`), `, αντίπαλος ${n.exact[opp(me)]}%`] : `Λευκού ${n.exact.w}%, Μαύρου ${n.exact.b}%`, `, ${n.bad ? many(n.bad, 'λάθος', 'λάθη') : 'κανένα μεγάλο λάθος'}.`),
+    n?.slips.map(s => h('button', { className: 'slip', 'data-at': s.at }, `${s.no} `, san(s.color, s.san), h('b', { className: `g${s.grade}` }, NAG[s.grade]), ' ', rich(s.why))),
+    !n && g.state === 'busy' && h('p', { className: 'wait' }, 'Τη διαβάζει η μηχανή…'),
+    !n && g.state === 'failed' && h('p', { className: 'bad' }, g.broken ?? ['Η σύνοψη δεν βγήκε. ', link('Δοκίμασε ξανά', e => { e.stopPropagation(); g.state = null; card(g); readOn(); })]),
+  ].flat().filter(Boolean));
+  if (focus) g.el.firstChild.focus({ preventScroll: true });
+  return g.el;
+}
+function enter(g, at) { // open a listed game, at one of its moves
+  let p;
+  try { p = readPgn(g.pgn); } catch (err) { g.broken = err.message; g.state = 'failed'; card(g); return; }
+  open({ ...p, tags: p.headers, me: g.me, from: g, path: Array(at).fill(0) }); turn('game'); scrollTo(0, 0);
+}
+
+let reading = 0, order = 0;
+const inSight = g => { const r = g.el.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; };
+function readOn() { // two games at a time, the ones in sight first; a small device reads only those
+  while (list && reading < 2) {
+    const left = list.shown.filter(g => !noteOf(g) && !g.state), g = left.find(inSight) ?? (weak ? null : left[0]), { signal } = list.stop;
+    if (!g) return;
+    reading++; g.state = 'busy'; card(g);
+    digest(g, 3 + order++ / 1e5, signal).then(n => keepNote(g, n), err => { if (signal.aborted) return; if (!g.broken) console.error(err); g.state = 'failed'; card(g); }).finally(() => { reading--; readOn(); });
+  }
+}
+for (const e of [$('page-load'), document]) e.addEventListener('scroll', readOn, { passive: true });
+
 $('user').onsubmit = async e => {
   e.preventDefault();
-  const name = $('user').user.value.trim(), site = $('user').site.value, go = e.target.querySelector('button');
+  const name = typed(), site = $('user').site.value;
   if (!name) return;
-  $('games').replaceChildren(h('p', { className: 'wait' }, 'Φέρνω τις παρτίδες…')); go.disabled = true;
-  try { const r = await (site === 'lichess' ? lichess : chesscom)(name); store('user', { name, site }); listView(r.games.map(whose), r.more); } catch (err) { oops(err); }
-  go.disabled = false;
+  clearList(); tell('Φέρνω τις παρτίδες…', 'wait');
+  const me = hunt;
+  try {
+    const feed = await (site === 'lichess' ? lichess : chesscom)(name), games = await feed.next();
+    if (me !== hunt) return; // something else was asked for in the meantime
+    store('user', { name, site });
+    listGames(name, games, feed, site === 'lichess' && (vs => lichess(name, vs)));
+  } catch (err) { if (me === hunt) tell(err.message); }
 };
+const own = on => { $('own').hidden = !on; document.querySelector('[data-do=paste]').ariaExpanded = String(on); if (on) $('text').focus(); }; // the box for PGN or FEN
 function read(text) {
   try {
     const fen = readFen(text);
-    if (fen) { open({ start: fen }); return turn('game'); }
+    if (fen) { open({ start: fen }); own(false); return turn('game'); }
     const all = splitPgn(text);
     if (!all.length) throw new Error('Δεν υπάρχει κείμενο.');
-    if (all.length > 1) return listView(all.slice(0, 500).map(pgn => { const t = k => pgn.match(new RegExp(`\\[${k} "([^"]*)"`))?.[1] ?? '?'; return whose({ pgn, white: t('White'), black: t('Black'), we: t('WhiteElo'), be: t('BlackElo'), result: t('Result'), date: Date.parse(t('Date').replaceAll('.', '-')) || null }); }));
+    if (all.length > 1) { clearList(); own(false); return listGames(typed(), all.map(pgn => { const t = k => pgn.match(new RegExp(`\\[${k} "([^"]*)"`))?.[1] ?? '?'; return { pgn, white: t('White'), black: t('Black'), we: t('WhiteElo'), be: t('BlackElo'), result: t('Result'), date: Date.parse(t('Date').replaceAll('.', '-')) || null }; }), { done: true }); }
     const p = readPgn(all[0]);
-    open({ ...p, tags: p.headers, me: whose({ white: p.headers.White ?? '', black: p.headers.Black ?? '' }).me });
-    turn('game');
-  } catch (err) { oops(err); $('games').scrollIntoView({ block: 'nearest' }); }
+    open({ ...p, tags: p.headers, me: whose({ white: p.headers.White ?? '', black: p.headers.Black ?? '' }, typed()).me });
+    own(false); turn('game');
+  } catch (err) { tell(err.message); $('news').scrollIntoView({ block: 'nearest' }); }
 }
 $('paste').onsubmit = e => { e.preventDefault(); read($('text').value); };
 $('file').onchange = async e => { const f = e.target.files[0]; if (f) read(await f.text()); e.target.value = ''; };
@@ -455,24 +588,31 @@ $('page-look').onclick = ({ target: i }) => { // a click on the name or the pict
 let tab = 'game', flipped = false;
 for (const e of ['mousedown', 'touchend', 'keydown']) addEventListener(e, () => theme.sound !== 'off' && wake(), true); // a tap on the board plays its move before the finger lifts, so the tap before it has to wake the sound
 function turn(t) { // to another part of the sheet
+  if (tab === 'load' && list) list.at = scrollY; // on a phone the list is one long page: come back to the same place
   tab = t;
   document.querySelectorAll('[data-tab], [data-do=look]').forEach(b => { b.ariaPressed = String((b.dataset.tab ?? 'look') === t); });
   for (const p of ['game', 'book', 'load', 'look']) $(`page-${p}`).hidden = p !== t;
   if (t === 'book' && !$('found').childElementCount) findView();
   if (t === 'look' && !$('page-look').childElementCount) lookView();
-  if (t === 'load') $('back').replaceChildren(wayBack() || '');
+  if (t === 'load') {
+    $('back').replaceChildren(wayBack() || '');
+    if (!hunt && store('user')) $('user').requestSubmit(); // the games of a known player come by themselves
+    if (list?.at) scrollTo(0, list.at);
+    readOn();
+  }
   draw();
 }
 const DO = {
   first: () => go(game.root), back: () => step(-1), next: () => step(1), last: () => { let n = node; while (n.kids[0]) n = n.kids[0]; go(n); },
   flip: () => { flipped = !flipped; board.flip(flipped); draw(); }, slip: () => (line ? go(node) : nextSlip() && go(nextSlip())),
   empty: () => { open({}); turn('game'); },
+  paste: () => own($('own').hidden),
   look: () => turn(tab === 'look' ? 'game' : 'look'),
 };
 $('tabs').onclick = e => e.target.dataset.tab && turn(e.target.dataset.tab);
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b) DO[b.dataset.do](); });
 document.addEventListener('keydown', e => {
-  if (e.target.closest?.('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest?.('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey || (tab === 'load' && /Up|Down/.test(e.key))) return; // up and down scroll the list of games
   const k = { ArrowLeft: 'back', ArrowRight: 'next', ArrowUp: 'first', ArrowDown: 'last', f: 'flip', φ: 'flip', n: 'slip', ν: 'slip' }[e.key.length > 1 ? e.key : e.key.toLowerCase()];
   if (e.key === 'Escape' && line) go(node); else if (k) { e.preventDefault(); DO[k](); }
 });

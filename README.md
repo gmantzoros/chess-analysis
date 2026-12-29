@@ -5,7 +5,8 @@
 **https://gmantzoros.github.io/chess-analysis/**
 
 - Παίξε από την αρχή, βάλε PGN ή FEN, ή φέρε τις παρτίδες σου από chess.com και Lichess.
-- Για κάθε παρτίδα: οι κρίσιμες στιγμές, ο λόγος, και οι συνέχειες που παίζονται πάνω στη σκακιέρα.
+- Κάθε παρτίδα στη λίστα έχει μια μικρή σύνοψη: πού κρίθηκε, ακρίβεια, και τα κύρια λάθη σου. Πάτα ένα λάθος και η παρτίδα ανοίγει εκεί. Υπάρχει και αναζήτηση αντιπάλου, και στις παλιότερες παρτίδες.
+- Μέσα στην παρτίδα: οι κρίσιμες στιγμές, ο λόγος, και οι συνέχειες που παίζονται πάνω στη σκακιέρα.
 - 3.865 ανοίγματα με ονόματα, στατιστικά από παρτίδες μετρ και τη βασική ιδέα για τα κυριότερα.
 - Τέσσερις όψεις για τα κομμάτια, τη σκακιέρα και το φόντο, και ήχος στις κινήσεις (κουμπί με το γρανάζι).
 
@@ -19,6 +20,7 @@ Plain JavaScript modules, no build step. The engine decides, the words only desc
 |---|---|
 | `engine.js` | Stockfish 19 Lite (WebAssembly) in Web Workers. Every evaluation and every best move comes from here. |
 | `explain.js` | Follows the engine's lines and checks the board for the reason: what is lost, which tactic, what the move left unguarded. Returns facts, never sentences. |
+| `recap.js` | How a whole game went, from the winning chances after every move: the accuracy of each side, and the move that decided it. Facts too. |
 | `words.js` | Facts to short Greek sentences. **To change the wording, edit only this file.** |
 | `board.js` | The board ([chessground](https://github.com/lichess-org/chessground)) and the arrows, drawn from the same facts. |
 | `sound.js`, `snd/` | The knock of a move and of a capture. |
@@ -29,9 +31,13 @@ Plain JavaScript modules, no build step. The engine decides, the words only desc
 
 A move is an inaccuracy, a mistake or a blunder when it costs 5, 10 or 15 points of winning chances (the cut-offs of Lichess).
 
+The games in the list are read quickly: 25,000 positions per move, then 200,000 wherever a move seems to cost 4 points or more. On ten games this found all 57 blunders and 84 of the 85 mistakes of the full analysis. Phones and small laptops use 12,000 and 6 points (57 and 79). Opening a game analyses it in full and corrects its synopsis.
+
+The accuracy is the average of `100 · e^(−lost / 10)` over a side's moves, `lost` being the points of winning chances. It is not chess.com's formula; on 188 sides of reviewed games it was typically 4 points away from their number.
+
 Run it locally: `python -m http.server 8765`, then open http://localhost:8765.
 
-Check the explanations: `node test/run.mjs` explains 100 real mistakes whose right answer is known. `node test/run.mjs games 60 62` prints every mistake of ordinary games, to read.
+Check the explanations: `node test/run.mjs` explains 100 real mistakes whose right answer is known. `node test/run.mjs games 60 62` prints every mistake of ordinary games, to read. `node test/recap.mjs` checks the synopsis on made-up games.
 
 Known limits: side lines inside an imported PGN are skipped, and for small positional slips the reason is often general.
 

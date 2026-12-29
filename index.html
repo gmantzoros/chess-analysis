@@ -10,9 +10,9 @@
 <link rel="icon" href="img/wood/wn.webp" type="image/webp">
 <script>try { Object.assign(document.documentElement.dataset, JSON.parse(localStorage["chess-analysis.theme"])); } catch {}</script>
 <link rel="stylesheet" href="vendor/chessground/chessground.base.css">
-<link rel="stylesheet" href="style.css?v=6">
-<script type="importmap">{ "imports": { "./board.js": "./board.js?v=6", "./engine.js": "./engine.js?v=6", "./explain.js": "./explain.js?v=6", "./openings.js": "./openings.js?v=6", "./sound.js": "./sound.js?v=6", "./sources.js": "./sources.js?v=6", "./words.js": "./words.js?v=6" } }</script>
-<script type="module" src="app.js?v=6"></script>
+<link rel="stylesheet" href="style.css?v=7">
+<script type="importmap">{ "imports": { "./board.js": "./board.js?v=7", "./engine.js": "./engine.js?v=7", "./explain.js": "./explain.js?v=7", "./openings.js": "./openings.js?v=7", "./recap.js": "./recap.js?v=7", "./sound.js": "./sound.js?v=7", "./sources.js": "./sources.js?v=7", "./words.js": "./words.js?v=7" } }</script>
+<script type="module" src="app.js?v=7"></script>
 </head>
 <body>
 <main>
@@ -46,7 +46,7 @@
       <p class="opening" id="opening"></p>
       <div id="why" aria-live="polite"></div>
       <div id="lines"><div class="top"></div><div></div></div>
-      <div id="graph" hidden></div>
+      <div id="graph" class="graph" hidden></div>
       <div id="moves"></div>
     </div>
 
@@ -61,18 +61,18 @@
     <div class="page" id="page-load" hidden>
       <div id="back"></div>
       <form id="user">
-        <label for="name">Όνομα χρήστη</label>
-        <div class="row"><input id="name" name="user" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="40">
+        <div class="row"><input id="name" name="user" aria-label="Όνομα χρήστη" placeholder="Όνομα χρήστη" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="40">
           <select name="site" aria-label="Ιστότοπος"><option value="chesscom">chess.com</option><option value="lichess">Lichess</option></select>
           <button>Φέρε παρτίδες</button></div>
       </form>
-      <div id="games" aria-live="polite"></div>
       <form id="paste">
-        <label for="text">Ή βάλε PGN ή θέση (FEN)</label>
-        <textarea id="text" name="text" rows="4" spellcheck="false" placeholder="1. e4 e5 2. Nf3 …"></textarea>
-        <div class="row"><button>Άνοιξε</button><label class="file">Αρχείο .pgn <input type="file" id="file" accept=".pgn,.txt,text/plain"></label><button type="button" data-do="empty">Άδεια σκακιέρα</button></div>
+        <div class="row"><button type="button" data-do="paste" aria-expanded="false" aria-controls="own">PGN ή θέση</button><label class="file">Αρχείο .pgn <input type="file" id="file" accept=".pgn,.txt,text/plain"></label><button type="button" data-do="empty">Άδεια σκακιέρα</button></div>
+        <div id="own" hidden><textarea id="text" name="text" rows="4" spellcheck="false" aria-label="PGN ή θέση (FEN)" placeholder="1. e4 e5 2. Nf3 … ή μια θέση (FEN)"></textarea><div class="row"><button>Άνοιξε</button></div></div>
       </form>
-      <p class="fine">Μηχανή: <a href="https://github.com/official-stockfish/Stockfish">Stockfish 19</a>, τρέχει στη συσκευή σου. Στατιστικά και ονόματα ανοιγμάτων: <a href="https://lichess.org">Lichess</a>. <a href="https://github.com/gmantzoros/chess-analysis">Κώδικας</a> (GPL-3).</p>
+      <label class="find" id="seek" hidden>Ψάξε αντίπαλο <input id="rival" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40"></label>
+      <div id="news" aria-live="polite"></div>
+      <div id="games"></div>
+      <p class="fine">Η ακρίβεια υπολογίζεται εδώ, και το chess.com μπορεί να δείχνει λίγο διαφορετικό νούμερο. Μηχανή: <a href="https://github.com/official-stockfish/Stockfish">Stockfish 19</a>, τρέχει στη συσκευή σου. Στατιστικά και ονόματα ανοιγμάτων: <a href="https://lichess.org">Lichess</a>. <a href="https://github.com/gmantzoros/chess-analysis">Κώδικας</a> (GPL-3).</p>
     </div>
   </section>
 </main>
